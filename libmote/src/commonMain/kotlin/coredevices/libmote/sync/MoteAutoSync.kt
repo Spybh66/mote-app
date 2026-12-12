@@ -68,6 +68,16 @@ class MoteAutoSync(
         while (true) {
             try {
                 sync.state.first { !it.isBusy }
+                val waiting = sync.syncWhenInRange { task -> background.run("mote-sync") { task() } }
+                if (waiting != null) {
+                    // iOS: a pending connection, which survives the app being suspended (see syncWhenInRange).
+                    waiting.join()
+                    // Re-arm once the device has had time to sleep (gatt.md §2.1: 5 s after the phone disconnects
+                    // with nothing left), or it would be reconnected at once. Short enough to finish inside the
+                    // background task, since a suspended app runs no timers.
+                    background.run("mote-sync-rearm") { delay(REARM_AFTER) }
+                    continue
+                }
                 val device = awaitDevice()
                 logger.i { "Mote $device advertising, syncing" }
                 background.run("mote-sync") { syncOnce() }
@@ -113,6 +123,7 @@ class MoteAutoSync(
         val HOLD_AFTER_SYNC = 2.minutes
         val RETRY_AFTER_FAILURE = 20.seconds
         private val SCAN_RETRY = 10.seconds
+        val REARM_AFTER = 15.seconds
         private val START_TIMEOUT = 5.seconds
     }
 }

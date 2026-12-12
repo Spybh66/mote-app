@@ -139,6 +139,7 @@ private fun SyncStateView(state: MoteSyncState) {
         val text = when (state) {
             MoteSyncState.Idle -> "Idle"
             MoteSyncState.Scanning -> "Scanning…"
+            is MoteSyncState.Waiting -> "Waiting for ${state.device} (syncs when it wakes)"
             is MoteSyncState.Connecting -> "Connecting to ${state.device}…"
             is MoteSyncState.Syncing -> "${state.device}: memo ${state.memoId} (${state.done + 1} of ${state.total})"
             is MoteSyncState.Finished -> "${state.device}: ${state.synced} memo(s) synced"
