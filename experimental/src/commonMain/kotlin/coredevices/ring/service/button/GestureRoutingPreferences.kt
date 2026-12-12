@@ -46,7 +46,18 @@ class GestureRoutingPreferences(
     }
 
     fun destinationFor(gesture: RingGesture): GestureDestination =
-        _routes.value[gesture] ?: GestureDestination.Nothing
+        _routes.value[gesture]
+            ?: if (gesture == RingGesture.Mote) destinationFor(RingGesture.Hold) else GestureDestination.Nothing
+
+    /** The gesture whose route and webhook Mote memos take: [RingGesture.Mote] once it has a route
+     *  of its own, otherwise Hold & Talk. */
+    fun moteRouteSource(): RingGesture =
+        if (RingGesture.Mote in _routes.value) RingGesture.Mote else RingGesture.Hold
+
+    fun followHoldForMote() {
+        settings.remove(KEY_PREFIX + RingGesture.Mote.name)
+        _routes.value = _routes.value - RingGesture.Mote
+    }
 
     /** Destination for a recording produced by [gesture]. Unknown sequences and gestures that
      *  don't record (null included) fall back to the Index agent, as they always have. */
@@ -75,12 +86,14 @@ class GestureRoutingPreferences(
     }
 
     private fun load(defaults: Map<RingGesture, GestureDestination>): Map<RingGesture, GestureDestination> {
-        val routes = RingGesture.entries.associateWith { gesture ->
-            settings.getStringOrNull(KEY_PREFIX + gesture.name)
+        // Mote has no default: without a stored route it follows Hold & Talk.
+        val routes = RingGesture.entries.mapNotNull { gesture ->
+            val route = settings.getStringOrNull(KEY_PREFIX + gesture.name)
                 ?.let { decodeDestination(it) }
                 ?.takeIf { gesture.accepts(it) }
-                ?: defaults.getValue(gesture)
-        }
+                ?: defaults[gesture]
+            route?.let { gesture to it }
+        }.toMap()
         return migrateLegacyLlmMode(routes)
     }
 

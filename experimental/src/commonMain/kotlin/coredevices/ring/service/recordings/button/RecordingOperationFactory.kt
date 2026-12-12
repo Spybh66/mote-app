@@ -47,11 +47,16 @@ class RecordingOperationFactory(
         fileId: String,
         transferId: Long?,
         forcedNoteTool: (suspend (messageText: String, sessionContext: SessionContext) -> ToolCallResult),
-        sequence: List<ButtonPress>?
+        sequence: List<ButtonPress>?,
+        moteMemo: Boolean = false,
     ): RecordingOperation {
         // A ring recording's agent and webhook routes must come from the same gesture.
-        val gesture = sequence?.let { RingGesture.forRecordingSequence(it) }
-            ?: RingGesture.Hold.takeIf { transferId != null }
+        val gesture = if (moteMemo) {
+            gestureRouting.moteRouteSource()
+        } else {
+            sequence?.let { RingGesture.forRecordingSequence(it) }
+                ?: RingGesture.Hold.takeIf { transferId != null }
+        }
         val destination = gestureRouting.recordingDestinationFor(gesture)
         // The phone's own hold-to-record has no gesture and borrows Hold & Talk's webhook, so the
         // send is gated on Hold & Talk's route too — not the agent route resolved above.
@@ -138,8 +143,8 @@ class RecordingOperationFactory(
 
     /**
      * Resumes a recording's conversation after the user answered a confirmation, on the route
-     * the recording took: its ring gesture, the Index agent for a click's agent command, or
-     * Hold & Talk's for typed and phone-mic input.
+     * the recording took: its ring gesture, the Index agent for a click's agent command, Mote's
+     * for a Mote memo, or Hold & Talk's for typed and phone-mic input.
      */
     suspend fun createConversationResumeOperation(
         recordingId: Long,
@@ -148,10 +153,14 @@ class RecordingOperationFactory(
     ): RecordingOperation {
         val transfer = ringTransferRepository.getTransfersByRecordingId(recordingId).firstOrNull()
         val gesture = if (transfer == null) {
-            queueTaskRepository.getTextButtonSequence(recordingId)
-                ?.parseAsButtonSequence()
-                ?.let { RingGesture.forSequence(it) }
-                ?: RingGesture.Hold
+            val sequence = queueTaskRepository.getLocalButtonSequence(recordingId)
+            if (sequence == RingGesture.MOTE_SOURCE_TAG) {
+                gestureRouting.moteRouteSource()
+            } else {
+                sequence?.parseAsButtonSequence()
+                    ?.let { RingGesture.forSequence(it) }
+                    ?: RingGesture.Hold
+            }
         } else {
             queueTaskRepository.getLatestButtonSequenceForTransfer(transfer.id)
                 ?.parseAsButtonSequence()

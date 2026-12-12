@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material3.Card
@@ -81,6 +82,7 @@ import coreapp.composeapp.generated.resources.onboarding_get_started
 import coreapp.composeapp.generated.resources.onboarding_i_have_a
 import coreapp.composeapp.generated.resources.onboarding_sign_in_body
 import coreapp.util.generated.resources.Res as UtilRes
+import coreapp.util.generated.resources.continue_action
 import coreapp.util.generated.resources.ok
 import coreapp.util.generated.resources.sign_in
 import coreapp.util.generated.resources.skip
@@ -99,6 +101,7 @@ enum class DeviceChoice {
     Watch,
     Index01,
     Both,
+    Mote,
 }
 
 class OnboardingViewModel(private val config: CoreConfigHolder) : ViewModel() {
@@ -108,6 +111,10 @@ class OnboardingViewModel(private val config: CoreConfigHolder) : ViewModel() {
     val coreConfig = config.config
     fun setIndexEnabled(enabled: Boolean) {
         config.update(config.config.value.copy(enableIndex = enabled))
+    }
+
+    fun chooseMote() {
+        config.update(config.config.value.copy(enableIndex = true, startOnIndexTab = true))
     }
 }
 
@@ -141,7 +148,7 @@ fun OnboardingScreen(
     var showSecondaryProfileWarning by remember { mutableStateOf(false) }
 
     fun chooseIndexDevice(choice: DeviceChoice) {
-        viewModel.setIndexEnabled(true)
+        if (choice == DeviceChoice.Mote) viewModel.chooseMote() else viewModel.setIndexEnabled(true)
         viewModel.deviceChoice.value = choice
         if (secondaryProfileWarning.pending) {
             showSecondaryProfileWarning = true
@@ -226,11 +233,21 @@ fun OnboardingScreen(
                             )
                         }
                         Spacer(modifier = Modifier.height(20.dp))
-                        DeviceChoiceCard(
-                            label = stringResource(Res.string.onboarding_device_both),
-                            icon = Icons.Default.Devices,
-                            onClick = { chooseIndexDevice(DeviceChoice.Both) },
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                        ) {
+                            DeviceChoiceCard(
+                                label = "Mote",
+                                icon = Icons.Default.Mic,
+                                onClick = { chooseIndexDevice(DeviceChoice.Mote) },
+                            )
+                            DeviceChoiceCard(
+                                label = stringResource(Res.string.onboarding_device_both),
+                                icon = Icons.Default.Devices,
+                                onClick = { chooseIndexDevice(DeviceChoice.Both) },
+                            )
+                        }
                     }
                 }
 
@@ -312,7 +329,7 @@ fun OnboardingScreen(
                             // to the existing account if Firebase reports a collision.
                             skipAccountSwitchConfirmation = true,
                         )
-                        if (!coreConfig.enableIndex) {
+                        if (!coreConfig.enableIndex || viewModel.deviceChoice.value == DeviceChoice.Mote) {
                             PebbleElevatedButton(
                                 text = stringResource(UtilRes.string.skip),
                                 onClick = { viewModel.stage.value = OnboardingStage.Done },
@@ -329,7 +346,11 @@ fun OnboardingScreen(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         PebbleElevatedButton(
-                            text = stringResource(Res.string.onboarding_connect_pebble),
+                            text = if (viewModel.deviceChoice.value == DeviceChoice.Mote) {
+                                stringResource(UtilRes.string.continue_action)
+                            } else {
+                                stringResource(Res.string.onboarding_connect_pebble)
+                            },
                             onClick = ::exitOnboarding,
                             primaryColor = true,
                         )

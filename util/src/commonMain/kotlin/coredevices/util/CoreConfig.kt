@@ -96,6 +96,8 @@ data class CoreConfig(
     val fetchWeather: Boolean = true,
     val disableFirmwareUpdateNotifications: Boolean = false,
     val enableIndex: Boolean = false,
+    /** Launch on the Index tab even with no ring paired; set for Mote users. */
+    val startOnIndexTab: Boolean = false,
     val indexPermissionsConfirmed: Boolean = false,
     /** No longer written — weather units are the watch's imperial/metric pref. The migration in
      * [coredevices.pebble.weather.WeatherFetcher] reads it, and an upgrade can arrive from any

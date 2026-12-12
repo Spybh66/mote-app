@@ -405,11 +405,11 @@ fun IndexSettings(coreNav: CoreNav) {
                     ),
                 )
             }
-            // Mote voice recorder: its memos come in as Hold & Talk recordings (see Button Actions below).
+            // Mote voice recorder: its memos are routed by the Mote row under Button Actions below.
             item {
                 IndexDeviceListItem(
                     headline = "Mote",
-                    supporting = "Voice memos, sync and device status. Memos follow Hold & Talk below.",
+                    supporting = "Voice memos, sync and device status. Where memos go is set under Button Actions below.",
                     modifier = Modifier.fillMaxWidth().clickable { coreNav.navigateTo(CommonRoutes.MoteRoute) },
                 )
             }

@@ -29,7 +29,7 @@ class GestureRoutingTest {
 
     @Test
     fun storedSequenceRoundTripsToGesture() {
-        RingGesture.entries.forEach { gesture ->
+        RingGesture.entries.filter { it != RingGesture.Mote }.forEach { gesture ->
             val stored = gesture.sequence.toButtonSequenceString()
             assertEquals(gesture, RingGesture.forSequence(stored.parseAsButtonSequence()))
         }
@@ -373,6 +373,35 @@ class GestureRoutingTest {
             GestureDestination.IndexAgent,
             routing.recordingDestinationFor(RingGesture.DoubleClick)
         )
+    }
+
+    @Test
+    fun moteFollowsHoldUntilGivenItsOwnRoute() {
+        val stored = MapSettings()
+        val routing = routing(stored = stored)
+        routing.setRoute(RingGesture.Hold, GestureDestination.LocalAgent)
+
+        assertEquals(RingGesture.Hold, routing.moteRouteSource())
+        assertEquals(GestureDestination.LocalAgent, routing.recordingDestinationFor(RingGesture.Mote))
+        assertFalse(RingGesture.Mote in routing.routes.value)
+
+        routing.setRoute(RingGesture.Mote, GestureDestination.WebSearch)
+
+        assertEquals(RingGesture.Mote, routing.moteRouteSource())
+        assertEquals(GestureDestination.WebSearch, routing.recordingDestinationFor(RingGesture.Mote))
+        assertEquals(GestureDestination.LocalAgent, routing.destinationFor(RingGesture.Hold))
+        assertEquals(RingGesture.Mote, routing(stored = stored).moteRouteSource())
+
+        routing.followHoldForMote()
+
+        assertEquals(RingGesture.Hold, routing.moteRouteSource())
+        assertEquals(RingGesture.Hold, routing(stored = stored).moteRouteSource())
+    }
+
+    @Test
+    fun noPressSequenceResolvesToMote() {
+        assertNull(RingGesture.forSequence(RingGesture.MOTE_SOURCE_TAG.parseAsButtonSequence()))
+        assertNull(RingGesture.forRecordingSequence(RingGesture.MOTE_SOURCE_TAG.parseAsButtonSequence()))
     }
 
     @Test

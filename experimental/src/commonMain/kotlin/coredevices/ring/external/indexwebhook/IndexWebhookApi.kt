@@ -81,6 +81,7 @@ val RingGesture.webhookTriggerValue: String
         RingGesture.TripleClick -> "triple-click"
         RingGesture.Hold -> "single-click-hold"
         RingGesture.ClickHold -> "double-click-hold"
+        RingGesture.Mote -> "mote"
     }
 
 internal const val WEBHOOK_AUDIO_SIZE_HEADER = "X-Audio-Size"

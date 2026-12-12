@@ -153,7 +153,8 @@ class WatchHomeViewModel(
     fun launchTab(barTabs: List<WatchHomeNavTab>, watches: List<PebbleDevice>): WatchHomeNavTab {
         val automatic = when {
             coreConfig.value.startOnFirstNavBarTab -> null
-            coreConfig.value.enableIndex && libIndex.isAnyRingPaired() -> WatchHomeNavTab.Index
+            coreConfig.value.enableIndex &&
+                (coreConfig.value.startOnIndexTab || libIndex.isAnyRingPaired()) -> WatchHomeNavTab.Index
             watches.any { it.isFullyConnected() } -> WatchHomeNavTab.WatchFaces
             else -> WatchHomeNavTab.Watches
         }

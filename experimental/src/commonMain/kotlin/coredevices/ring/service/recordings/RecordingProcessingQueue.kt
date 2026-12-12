@@ -422,7 +422,8 @@ class RecordingProcessingQueue(
                 fileId = fileId,
                 transferId = transferId,
                 forcedNoteTool = ::forcedNoteTool,
-                sequence = buttonSequence?.parseAsButtonSequence()
+                sequence = buttonSequence?.parseAsButtonSequence(),
+                moteMemo = buttonSequence == RingGesture.MOTE_SOURCE_TAG,
             )
         } catch (e: AgentAuthenticationException) {
             logger.e(e) { "Creation of recording operation failed" }
@@ -483,6 +484,10 @@ class RecordingProcessingQueue(
                 RecordingProcessingStage.RecordingEntityCreated(id)
             )
             id
+        }
+        // Lets a retry or a confirmation's resume find the recording's route again.
+        if (buttonSequence != null) {
+            queueTaskRepository.updateTaskRecordingId(taskId = handle.taskId, recordingId = recordingId)
         }
         handleRecording(
             handle,
@@ -682,7 +687,7 @@ class RecordingProcessingQueue(
         )
         val task = ProcessingTask.LocalAudioRecording(
             fileId = fileId,
-            buttonSequence = buttonSequence,
+            buttonSequence = buttonSequence ?: queueTaskRepository.getLocalButtonSequence(recordingId),
         )
         scheduleTask(
             RecordingProcessingTask(

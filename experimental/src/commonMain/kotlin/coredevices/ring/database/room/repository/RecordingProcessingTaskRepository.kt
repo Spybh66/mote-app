@@ -18,8 +18,10 @@ class RecordingProcessingTaskRepository(
     suspend fun getLatestButtonSequenceForTransfer(transferId: Long): String? =
         dao.getLatestButtonSequenceForTransfer(transferId)
 
-    suspend fun getTextButtonSequence(recordingId: Long): String? =
-        dao.getTextButtonSequence(recordingId)
+    /** Button sequence (or [coredevices.ring.service.button.RingGesture.MOTE_SOURCE_TAG]) of a
+     *  text or local audio recording. */
+    suspend fun getLocalButtonSequence(recordingId: Long): String? =
+        dao.getLocalButtonSequence(recordingId)
 
     private fun RecordingProcessingTask.toEntity(): RecordingProcessingTaskEntity {
         when (task) {
