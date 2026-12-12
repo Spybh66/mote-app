@@ -1,7 +1,7 @@
-# Mote Memo Sync — GATT service spec (DRAFT v0.5, 2026-12-12)
+# Mote Memo Sync — GATT service spec (DRAFT v0.6, 2026-12-12)
 
 Status: **draft**; v0.2 folds in the firmware session's review and the owner's decisions; v0.3 adds the boot
-counter (Q6); v0.4 matches the first firmware implementation (Mote `xiao/bring-up`, board 1); v0.5 adds the implemented sync window. All 2026-12-12. Lives in the app
+counter (Q6); v0.4 matches the first firmware implementation (Mote `xiao/bring-up`, board 1); v0.5 adds the implemented sync window; v0.6 shortens a motion wake with no memos waiting to about 7 s (firmware 51ac154). All 2026-12-12. Lives in the app
 fork at `docs/mote/gatt.md`.
 Firmware side: nRF52840 (XIAO bring-up, NCS v3.4.3 / Zephyr 4.4) now, the custom board later.
 App side: fork of `coredevices/mobileapp` (Kotlin Multiplatform, BLE through Kable).
@@ -59,16 +59,23 @@ app's existing recording pipeline.
 The device sleeps in System OFF with BLE off and wakes on motion or the button (a wake is a reset), so it can only
 sync while awake:
 
-As implemented (firmware, board 1):
+As implemented (firmware, board 1; Mote `xiao/bring-up` 51ac154):
 
 | Event | Device stays awake for |
 |---|---|
 | Boot (every wake) with memos waiting | sync window, **120 s** |
-| Boot with no memos | idle, **30 s** |
+| Boot by a motion wake with no memos waiting | **about 7 s** (covers the wrist-raise detector's 5 s) |
+| Any other boot (power-on, reset, flash) with no memos | idle, **30 s** |
 | A recording ends | the sync window again (120 s from then) |
 | Phone disconnects and no memos are left | **5 s**, then sleeps |
 
-- Recording, a running FETCH, or any connected phone holds the device awake past the deadline.
+- Recording, a running FETCH, or any connected phone holds the device awake past the deadline. If a wrist raise
+  starts a memo during a 7 s motion wake, the recording holds the board awake and the 120 s window follows it.
+- Why the 7 s row: the wake threshold is 250 mg so a normal wrist raise wakes the board (owner, 2026-12-12; no
+  button). That also wakes it on everyday movement, about 3 times in 20 s, so a false wake must be short.
+- Effect on the phone: false wakes rarely lead to a sync (an empty one at most), so there are fewer chances to
+  SET_TIME. A memo recorded in a wake that no phone has reached yet carries no `start_unix_s` and is dated
+  approximately unless the phone reaches the board later in that same wake (boot_count and uptime still match).
 - At the deadline it enters System OFF (BLE off; the next wake is a reset, `boot_count` goes up). If it is moving at
   that moment it retries 10 s later.
 - Advertising interval 100–150 ms.
