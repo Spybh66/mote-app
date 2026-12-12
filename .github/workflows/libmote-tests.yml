@@ -1,17 +1,22 @@
 # libmote unit tests on the iOS simulator: covers the platform Opus decoder (AVAudioConverter),
-# which upstream's Build workflow only compiles. ~15 min; free on a public repo.
+# which upstream's Build workflow only compiles. ~15 min; free on a public repo. Runs on wip/integration, not
+# on every wip/* branch (macOS runners are scarce; see docs/mote/ci.md).
 name: libmote iOS tests
 
 on:
   push:
     branches:
       - "mote/**"
-      - "wip/**"
+      - "wip/integration"
     paths:
       - "libmote/**"
       - "resampler/**"
       - ".github/workflows/libmote-tests.yml"
   workflow_dispatch:
+
+concurrency:
+  group: libmote-ios-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   ios-sim:
