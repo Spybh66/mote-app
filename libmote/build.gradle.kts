@@ -51,6 +51,7 @@ kotlin {
                 implementation(libs.kermit)
                 implementation(libs.serialization)
                 implementation(libs.kable)
+                implementation(project(":resampler"))
                 implementation(libs.koin.core)
                 implementation(libs.koin.compose)
                 implementation(compose.runtime)
@@ -63,6 +64,7 @@ kotlin {
         commonTest {
             dependencies {
                 implementation(libs.kotlin.test)
+                implementation(libs.coroutines.test)
             }
         }
     }

@@ -477,6 +477,7 @@ class RecordingProcessingQueue(
             val firestoreRecordingsDao: FirestoreRecordingsDao = get()
             val id = recordingRepository.createRecording(
                 firestoreId = firestoreRecordingsDao.newDocumentId(),
+                localTimestamp = task.created,
             )
             handle.updateStage(
                 RecordingProcessingStage.RecordingEntityCreated(id)
@@ -609,6 +610,8 @@ class RecordingProcessingQueue(
     suspend fun queueLocalAudioProcessing(
         fileId: String,
         buttonSequence: String? = null,
+        /** When the audio was recorded, for audio recorded earlier on another device (Mote). */
+        recordedAt: Instant? = null,
     ) {
         if ((recordingStorage.statCachedRecordingSource(fileId) ?: 0L) == 0L) {
             logger.w { "Local recording $fileId is missing/empty, ignoring" }
@@ -617,6 +620,7 @@ class RecordingProcessingQueue(
         val task = ProcessingTask.LocalAudioRecording(
             fileId = fileId,
             buttonSequence = buttonSequence,
+            created = recordedAt ?: Clock.System.now(),
         )
         trace.markEvent("scheduling_local_audio_task")
         scheduleTask(

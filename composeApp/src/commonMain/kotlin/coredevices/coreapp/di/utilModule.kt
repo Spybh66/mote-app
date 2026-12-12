@@ -7,6 +7,7 @@ import com.russhwolf.settings.Settings
 import coredevices.CoreBackgroundSync
 import coredevices.EnableExperimentalDevices
 import coredevices.analytics.CoreAnalytics
+import coredevices.coreapp.mote.MoteTranscription
 import coredevices.analytics.HeartbeatMetricsSource
 import coredevices.analytics.RealCoreAnalytics
 import coredevices.api.EngDashOtaApi
@@ -80,6 +81,7 @@ val utilModule = module {
     single { BugReporter(get<BugReportProcessor>()::newVoiceBugReport) }
     singleOf(::NextBugReportContext)
     singleOf(::CommonAppDelegate) bind CoreBackgroundSync::class
+    singleOf(::MoteTranscription)
     singleOf(::PushMessaging)
     singleOf(::CoreDeepLinkHandler)
     singleOf(::RealThemeProvider) bind ThemeProvider::class

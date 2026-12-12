@@ -30,6 +30,8 @@ data class StoredMemoMeta(
     val startMs: Long?,
     /** True when [startMs] is an estimate (sync time) rather than device time. */
     val startApproximate: Boolean,
+    /** True once the memo was handed to the app's recording pipeline (transcription). */
+    val ingested: Boolean = false,
 )
 
 data class StoredMemo(
@@ -57,9 +59,7 @@ class MoteMemoStore(private val dir: Path = Path(moteDataDirectory(), "mote")) {
         val tmp = Path(dir, "$name.mt.tmp")
         SystemFileSystem.sink(tmp).buffered().use { it.write(file) }
         SystemFileSystem.atomicMove(tmp, Path(dir, "$name.mt"))
-        SystemFileSystem.sink(Path(dir, "$name.json")).buffered().use {
-            it.write(json.encodeToString(StoredMemoMeta.serializer(), meta).encodeToByteArray())
-        }
+        writeMeta(name, meta)
         refreshBlocking()
         _memos.value.first { it.name == name }
     }
@@ -67,6 +67,20 @@ class MoteMemoStore(private val dir: Path = Path(moteDataDirectory(), "mote")) {
     suspend fun refresh() = withContext(Dispatchers.IO) { refreshBlocking() }
 
     suspend fun read(memo: StoredMemo): ByteArray = withContext(Dispatchers.IO) { readBytes(memo.file) }
+
+    /** Records that [memo] was handed on, so it is not ingested twice. */
+    suspend fun markIngested(memo: StoredMemo) = withContext(Dispatchers.IO) {
+        writeMeta(memo.name, memo.meta.copy(ingested = true))
+        refreshBlocking()
+    }
+
+    private fun writeMeta(name: String, meta: StoredMemoMeta) {
+        val tmp = Path(dir, "$name.json.tmp")
+        SystemFileSystem.sink(tmp).buffered().use {
+            it.write(json.encodeToString(StoredMemoMeta.serializer(), meta).encodeToByteArray())
+        }
+        SystemFileSystem.atomicMove(tmp, Path(dir, "$name.json"))
+    }
 
     suspend fun delete(memo: StoredMemo) = withContext(Dispatchers.IO) {
         SystemFileSystem.delete(memo.file, mustExist = false)

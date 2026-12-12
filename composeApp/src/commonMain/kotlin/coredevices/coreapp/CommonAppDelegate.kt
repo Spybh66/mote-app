@@ -10,6 +10,7 @@ import coredevices.analytics.CoreAnalytics
 import coredevices.analytics.PROP_FIREBASE_UID
 import coredevices.analytics.setUser
 import coredevices.coreapp.api.BugReports
+import coredevices.coreapp.mote.MoteTranscription
 import coredevices.coreapp.push.PushMessaging
 import coredevices.coreapp.ui.screens.SHOWN_ONBOARDING
 import coredevices.coreapp.util.AppUpdate
@@ -78,6 +79,7 @@ class CommonAppDelegate(
     private val libPebble: LibPebble,
     private val platformHealthSync: PlatformHealthSync,
     private val syncManager: SyncManager,
+    private val moteTranscription: MoteTranscription,
 ) : CoreBackgroundSync {
     private val logger = Logger.withTag("CommonAppDelegate")
     private val syncInProgress = MutableStateFlow(false)
@@ -170,6 +172,7 @@ class CommonAppDelegate(
 
     fun init() {
         usersDao.init()
+        moteTranscription.start()
         GlobalScope.launch(Dispatchers.Default) {
             usersDao.initUserDevToken(pebbleAccountProvider.get().devToken.value)
         }
