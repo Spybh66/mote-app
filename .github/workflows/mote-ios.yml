@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - "mote/**"
+    paths-ignore:
+      - "docs/**"
   workflow_dispatch:
 
 jobs:
