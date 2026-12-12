@@ -61,7 +61,7 @@ class OpusDecoderIosTest {
         val opusFormat = AVAudioFormat(streamDescription = asbd.ptr)!!
         val conv = AVAudioConverter(fromFormat = pcmFormat, toFormat = opusFormat)!!
         val out = AVAudioCompressedBuffer(
-            format = opusFormat, packetCapacity = 16u, maximumPacketSize = conv.maximumOutputPacketSize,
+            format = opusFormat, packetCapacity = 16u, maximumPacketSize = 1275L, // largest Opus packet (RFC 6716)
         )
         val err = alloc<ObjCObjectVar<NSError?>>()
         val packets = mutableListOf<ByteArray>()
@@ -81,7 +81,7 @@ class OpusDecoderIosTest {
             }
             check(status != AVAudioConverterOutputStatus_Error) { "encode failed: ${err.value?.localizedDescription}" }
             val descs = out.packetDescriptions!!
-            val base = out.data.reinterpret<ByteVar>()
+            val base = out.data!!.reinterpret<ByteVar>()
             for (k in 0 until out.packetCount.toInt()) {
                 val d = descs[k]
                 val start = d.mStartOffset
