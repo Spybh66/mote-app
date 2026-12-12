@@ -5,7 +5,6 @@ import com.juul.kable.Advertisement
 import com.juul.kable.Scanner
 import com.russhwolf.settings.Settings
 import coredevices.libmote.protocol.MoteUuids
-import coredevices.util.Platform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +32,7 @@ import kotlin.time.TimeSource
 class MoteAutoSync(
     private val sync: MoteSync,
     private val settings: Settings,
-    private val platform: Platform,
+    private val background: MoteBackgroundRunner,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
     private val advertisements: () -> Flow<Advertisement> = {
         Scanner { filters { match { services = listOf(MoteUuids.SERVICE) } } }.advertisements
@@ -68,7 +67,7 @@ class MoteAutoSync(
                 sync.state.first { !it.isBusy }
                 val device = awaitDevice()
                 logger.i { "Mote $device advertising, syncing" }
-                platform.runWithBgTask("mote-sync") { syncOnce() }
+                background.run("mote-sync") { syncOnce() }
                 backoff.hold(device, if (sync.state.value is MoteSyncState.Failed) RETRY_AFTER_FAILURE else HOLD_AFTER_SYNC)
             } catch (e: CancellationException) {
                 throw e
@@ -111,6 +110,18 @@ class MoteAutoSync(
 
 internal val MoteSyncState.isBusy: Boolean
     get() = this is MoteSyncState.Scanning || this is MoteSyncState.Connecting || this is MoteSyncState.Syncing
+
+/**
+ * Keeps the app running while a sync is in progress when the OS would otherwise suspend it (an iOS background task).
+ * The app provides it; libmote stays free of the app's util module, whose iOS frameworks a test binary can't link.
+ */
+fun interface MoteBackgroundRunner {
+    suspend fun run(name: String, task: suspend () -> Unit)
+
+    companion object {
+        val Direct: MoteBackgroundRunner = MoteBackgroundRunner { _, task -> task() }
+    }
+}
 
 /** Devices to leave alone until a given time. */
 internal class MoteBackoff(private val timeSource: TimeSource) {

@@ -60,7 +60,6 @@ kotlin {
                 implementation(compose.materialIconsExtended)
                 implementation(libs.settings)
                 implementation(libs.kotlinx.datetime)
-                implementation(project(":util"))
             }
         }
 
