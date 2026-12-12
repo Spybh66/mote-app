@@ -77,6 +77,7 @@ fun MoteScreen(onBack: () -> Unit) {
                     Switch(checked = autoSyncOn, onCheckedChange = { autoSync.setEnabled(it) })
                 }
             }
+            item { MoteDeviceCard() }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val busy = state.isBusy
@@ -132,7 +133,7 @@ private fun MemoRow(memo: StoredMemo) {
     }
 }
 
-private val memoTimeFormat = LocalDateTime.Format {
+internal val memoTimeFormat = LocalDateTime.Format {
     date(LocalDate.Formats.ISO)
     char(' ')
     hour()
