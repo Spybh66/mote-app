@@ -71,7 +71,8 @@ class IndexWebhookPreferences(private val settings: Settings) {
             "DoubleClickHold" to RingGesture.ClickHold,
         )
 
-        val gestures = RingGesture.entries.filter { it.kind == GestureKind.Recording }
+        /** The ring's recording gestures, which the legacy single webhook applied to. */
+        val gestures = RingGesture.entries.filter { it.kind == GestureKind.Recording && it != RingGesture.Mote }
 
         private val json = Json { ignoreUnknownKeys = true }
         private val legacyHeadersSerializer = MapSerializer(String.serializer(), String.serializer())
