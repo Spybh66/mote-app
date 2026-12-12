@@ -10,6 +10,7 @@ import coredevices.libindex.LibIndex
 import coredevices.libindex.device.DiscoveredIndexDevice
 import coredevices.libindex.device.IndexImage
 import coredevices.libindex.device.isFailsafe
+import coredevices.libmote.sync.MoteAutoSync
 import coredevices.ring.database.Preferences
 import coredevices.util.AndroidCompanionDevice
 import coredevices.util.CoreConfigFlow
@@ -30,7 +31,8 @@ class PebbleBackgroundManager(
     private val coreConfigFlow: CoreConfigFlow,
     private val libPebble: LibPebble,
     private val libIndex: LibIndex,
-    private val androidCompanionDevice: AndroidCompanionDevice
+    private val androidCompanionDevice: AndroidCompanionDevice,
+    private val moteAutoSync: MoteAutoSync,
 ) {
     companion object {
         private val logger = Logger.withTag("PebbleBackgroundManager")
@@ -69,7 +71,8 @@ class PebbleBackgroundManager(
             libIndex.rings,
             libPebble.bluetoothEnabled,
             libPebble.watches,
-        ) { ringPaired, rings, btState, watches ->
+            moteAutoSync.enabled,
+        ) { ringPaired, rings, btState, watches, moteAutoSyncOn ->
             val ringRecover = rings.any { it is DiscoveredIndexDevice && it.isFailsafe }
             if (ringRecover) {
                 holdIndexEnabled = true
@@ -77,7 +80,7 @@ class PebbleBackgroundManager(
             val ringActive = (ringPaired != null || ringRecover || holdIndexEnabled) && btState.enabled()
             val watchKeepAlive = btState.enabled() &&
                 watches.any { it is ActiveDevice }
-            ringActive || watchKeepAlive
+            ringActive || watchKeepAlive || (moteAutoSyncOn && btState.enabled())
         }
             .distinctUntilChanged()
             .onEach { shouldRun ->

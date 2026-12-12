@@ -58,6 +58,9 @@ kotlin {
                 implementation(compose.foundation)
                 implementation(libs.compose.material3)
                 implementation(compose.materialIconsExtended)
+                implementation(libs.settings)
+                implementation(libs.kotlinx.datetime)
+                implementation(project(":util"))
             }
         }
 

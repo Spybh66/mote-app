@@ -1,6 +1,7 @@
 package coredevices.coreapp
 
 import coredevices.libmote.di.libMoteModule
+import coredevices.libmote.sync.MoteAutoSync
 import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
@@ -70,6 +71,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
     private val fileLogWriter: FileLogWriter by inject()
     private val coreConfigHolder: CoreConfigHolder by inject()
     private val pebbleBackgroundManager: PebbleBackgroundManager by inject()
+    private val moteAutoSync: MoteAutoSync by inject()
     private val coreAnalytics: CoreAnalytics by inject()
     private val settings: Settings by inject()
 
@@ -125,6 +127,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
         )
         scheduleBackgroundJob(AppContext(this), coreConfigHolder.config.value)
         commonAppDelegate.init()
+        moteAutoSync.start()
         pebbleBackgroundManager.monitorToStartBackground()
     }
 

@@ -18,18 +18,28 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import coredevices.libmote.store.MoteMemoStore
 import coredevices.libmote.store.StoredMemo
+import coredevices.libmote.sync.MoteAutoSync
 import coredevices.libmote.sync.MoteSync
 import coredevices.libmote.sync.MoteSyncState
+import coredevices.libmote.sync.isBusy
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.format
+import kotlinx.datetime.format.char
+import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.koinInject
 
 // Bring-up screen: user-visible text is English only until the feature settles.
@@ -37,6 +47,8 @@ import org.koin.compose.koinInject
 fun MoteScreen(onBack: () -> Unit) {
     val sync: MoteSync = koinInject()
     val store: MoteMemoStore = koinInject()
+    val autoSync: MoteAutoSync = koinInject()
+    val autoSyncOn by autoSync.enabled.collectAsState()
     val state by sync.state.collectAsState()
     val log by sync.log.collectAsState()
     val memos by store.memos.collectAsState()
@@ -57,9 +69,17 @@ fun MoteScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Auto-sync", style = MaterialTheme.typography.titleMedium)
+                        Text("Sync whenever a Mote is nearby and awake", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = autoSyncOn, onCheckedChange = { autoSync.setEnabled(it) })
+                }
+            }
+            item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val busy = state is MoteSyncState.Scanning || state is MoteSyncState.Connecting ||
-                        state is MoteSyncState.Syncing
+                    val busy = state.isBusy
                     Button(onClick = { sync.syncNow() }, enabled = !busy) { Text("Sync now") }
                     if (busy) OutlinedButton(onClick = { sync.cancel() }) { Text("Cancel") }
                 }
@@ -100,9 +120,9 @@ private fun SyncStateView(state: MoteSyncState) {
 @Composable
 private fun MemoRow(memo: StoredMemo) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        val start = memo.start?.toString()?.replace('T', ' ')?.substringBefore('.')?.removeSuffix("Z")
+        val start = memo.start?.toLocalDateTime(TimeZone.currentSystemDefault())?.format(memoTimeFormat)
         Text(
-            (start?.let { "$it UTC" } ?: "time unknown") + if (memo.meta.startApproximate) " (approx.)" else "",
+            (start ?: "time unknown") + if (memo.meta.startApproximate) " (approx.)" else "",
             style = MaterialTheme.typography.bodyLarge,
         )
         Text(
@@ -110,4 +130,14 @@ private fun MemoRow(memo: StoredMemo) {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+}
+
+private val memoTimeFormat = LocalDateTime.Format {
+    date(LocalDate.Formats.ISO)
+    char(' ')
+    hour()
+    char(':')
+    minute()
+    char(':')
+    second()
 }
