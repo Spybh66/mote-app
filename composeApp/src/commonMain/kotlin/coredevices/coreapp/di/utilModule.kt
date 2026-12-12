@@ -52,7 +52,9 @@ import coredevices.util.transcription.LocalTranscriptionService
 import coredevices.util.transcription.PlatformSpeechRecognizer
 import coredevices.util.transcription.TranscriptionService
 import coredevices.util.transcription.WisprFlowRESTTranscriptionService
+import coredevices.libmote.sync.MoteBackgroundRunner
 import coredevices.libmote.ui.MoteMemoServices
+import coredevices.util.Platform
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.firestore.FirebaseFirestore
 import dev.gitlive.firebase.firestore.FirebaseFirestoreSettings
@@ -87,6 +89,7 @@ val utilModule = module {
     singleOf(::MoteTranscription)
     singleOf(::AppMoteMemoServices) bind MoteMemoServices::class
     singleOf(::MoteNotifications)
+    single<MoteBackgroundRunner> { MoteBackgroundRunner { name, task -> get<Platform>().runWithBgTask(name, task) } }
     singleOf(::PushMessaging)
     singleOf(::CoreDeepLinkHandler)
     singleOf(::RealThemeProvider) bind ThemeProvider::class

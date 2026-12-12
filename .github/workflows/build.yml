@@ -6,6 +6,11 @@ on:
       - "dependabot/**"
   pull_request:
 
+# Mote fork: a newer push to the same branch cancels the older run.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -38,6 +43,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.READ_PACKAGES_TOKEN }}
 
   ios:
+    # Mote fork: macOS runners are scarce, so wip/* branches get the Linux job only; the iOS compile runs
+    # once for all sessions' work on wip/integration (see docs/mote/ci.md).
+    if: ${{ !startsWith(github.ref, 'refs/heads/wip/') || github.ref == 'refs/heads/wip/integration' }}
     runs-on: macos-15
     steps:
       - name: Setup JDK
