@@ -106,6 +106,7 @@ internal class FakeMote(
         data.onSubscription { onSubscribed() }
 
     override suspend fun writeControlPoint(bytes: ByteArray, withResponse: Boolean) {
+        println("DIAG mote write op=${bytes[0]} connected=$connected")
         if (!connected) throw FakeLinkLostException()
         writes += bytes.copyOf()
         val op = bytes[0].toInt() and 0xFF
@@ -169,6 +170,7 @@ internal class FakeMote(
     }
 
     private suspend fun respond(op: Int, status: MoteStatusCode, payload: ByteArray = ByteArray(0)) {
+        println("DIAG mote respond op=$op status=$status connected=$connected")
         if (!connected) return
         responses += Response(op, status.code)
         cp.emit(byteArrayOf(MoteOp.RESPONSE.toByte(), op.toByte(), status.code.toByte()) + payload)
@@ -232,7 +234,7 @@ internal class FakeMote(
             pos += n
             packets++
             if (packets == recordAfterPackets) recording = true
-            if (packets == vanishAfterPackets) connected = false
+            if (packets == vanishAfterPackets) { println("DIAG mote vanish"); connected = false }
         }
         when {
             abortedByPhone -> respond(MoteOp.ABORT, MoteStatusCode.OK)

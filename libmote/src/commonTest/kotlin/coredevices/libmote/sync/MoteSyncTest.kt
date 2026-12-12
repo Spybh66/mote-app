@@ -49,8 +49,10 @@ class MoteSyncTest {
 
     /** One connection: the protocol part of a sync pass, then the phone disconnects. */
     private suspend fun Harness.pass(): MoteSyncState {
+        println("DIAG pass start")
         mote.connect()
         sync.start { sync.sync(mote, NAME) }.join()
+        println("DIAG pass joined: ${sync.state.value}")
         mote.disconnect()
         return sync.state.value
     }
@@ -64,6 +66,7 @@ class MoteSyncTest {
 
     @Test
     fun syncsOpusAndPcmMemosWithV1AndV2Headers() = runTest {
+        println("DIAG test syncsOpusAndPcmMemosWithV1AndV2Headers")
         val mote = FakeMote(bootCount = 7, uptimeMs = 600_000)
         val withTime = FakeMote.memo(MoteCodec.OPUS, startUnixS = 1_765_500_000, boot = 7, seed = 1)
         val v1Pcm = FakeMote.memo(MoteCodec.PCM16, version = 1, startUptimeMs = 5_000, seed = 2)
@@ -97,6 +100,7 @@ class MoteSyncTest {
 
     @Test
     fun listsInPagesOfThreeAtMtu185() = runTest {
+        println("DIAG test listsInPagesOfThreeAtMtu185")
         val mote = FakeMote(mtu = 185)
         for (id in 1L..7L) mote.addMemo(id, FakeMote.memo(MoteCodec.OPUS, frames = 10, seed = id.toInt()))
         assertEquals(MoteSyncState.Finished(NAME, 7), harness(mote).pass())
@@ -107,6 +111,7 @@ class MoteSyncTest {
 
     @Test
     fun listsInPagesOfFourAtMtu247() = runTest {
+        println("DIAG test listsInPagesOfFourAtMtu247")
         val mote = FakeMote(mtu = 247)
         for (id in 1L..7L) mote.addMemo(id, FakeMote.memo(MoteCodec.OPUS, frames = 10, seed = id.toInt()))
         assertEquals(MoteSyncState.Finished(NAME, 7), harness(mote).pass())
@@ -116,6 +121,7 @@ class MoteSyncTest {
 
     @Test
     fun resumesFetchFromTheLastGoodOffsetAfterAGap() = runTest {
+        println("DIAG test resumesFetchFromTheLastGoodOffsetAfterAGap")
         val mote = FakeMote(mtu = 185)
         val file = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 5)
         mote.addMemo(1, file)
@@ -129,6 +135,7 @@ class MoteSyncTest {
 
     @Test
     fun abortAfterTheDeviceFinishedGetsNoTransferAndResumes() = runTest {
+        println("DIAG test abortAfterTheDeviceFinishedGetsNoTransferAndResumes")
         val mote = FakeMote(mtu = 247)
         val file = FakeMote.memo(MoteCodec.OPUS, frames = 30, seed = 6)
         mote.addMemo(1, file)
@@ -153,6 +160,7 @@ class MoteSyncTest {
 
     @Test
     fun recordingMidFetchResumesFromTheLastGoodOffsetOnceItEnds() = runTest {
+        println("DIAG test recordingMidFetchResumesFromTheLastGoodOffsetOnceItEnds")
         val mote = FakeMote(mtu = 247)
         val first = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 7)
         val second = FakeMote.memo(MoteCodec.OPUS, seed = 8)
@@ -170,6 +178,7 @@ class MoteSyncTest {
 
     @Test
     fun recordingEndIsFoundByReadingStatusWhenNoNotificationArrives() = runTest {
+        println("DIAG test recordingEndIsFoundByReadingStatusWhenNoNotificationArrives")
         val mote = FakeMote(mtu = 247)
         val file = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 14)
         mote.addMemo(1, file)
@@ -184,6 +193,7 @@ class MoteSyncTest {
 
     @Test
     fun recordingLongerThanTheWaitKeepsTheMemoForTheNextPass() = runTest {
+        println("DIAG test recordingLongerThanTheWaitKeepsTheMemoForTheNextPass")
         val mote = FakeMote()
         val first = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 7)
         val second = FakeMote.memo(MoteCodec.OPUS, seed = 8)
@@ -206,6 +216,7 @@ class MoteSyncTest {
 
     @Test
     fun busyWhileRecordingSkipsEveryMemo() = runTest {
+        println("DIAG test busyWhileRecordingSkipsEveryMemo")
         val mote = FakeMote()
         mote.addMemo(1, FakeMote.memo(MoteCodec.OPUS, seed = 9))
         mote.recording = true
@@ -217,6 +228,7 @@ class MoteSyncTest {
 
     @Test
     fun crcMismatchFailsWithoutDeleting() = runTest {
+        println("DIAG test crcMismatchFailsWithoutDeleting")
         val mote = FakeMote()
         mote.addMemo(1, FakeMote.memo(MoteCodec.OPUS, seed = 10))
         mote.corruptCrc = true
@@ -230,6 +242,7 @@ class MoteSyncTest {
 
     @Test
     fun deleteNotFoundCountsAsDeleted() = runTest {
+        println("DIAG test deleteNotFoundCountsAsDeleted")
         val mote = FakeMote()
         val file = FakeMote.memo(MoteCodec.OPUS, seed = 11)
         mote.addMemo(1, file)
@@ -241,6 +254,7 @@ class MoteSyncTest {
 
     @Test
     fun deviceVanishingMidTransferFailsAndTheNextPassSyncsTheMemo() = runTest {
+        println("DIAG test deviceVanishingMidTransferFailsAndTheNextPassSyncsTheMemo")
         val mote = FakeMote()
         val file = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 12)
         mote.addMemo(1, file)
@@ -257,6 +271,7 @@ class MoteSyncTest {
 
     @Test
     fun lostCreditsAreToppedUpAndTheFetchCarriesOn() = runTest {
+        println("DIAG test lostCreditsAreToppedUpAndTheFetchCarriesOn")
         val mote = FakeMote()
         val file = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 13)
         mote.addMemo(1, file)
@@ -269,6 +284,7 @@ class MoteSyncTest {
 
     @Test
     fun aStallThatCreditsDoNotFixIsAbortedAndResumedInTheSamePass() = runTest {
+        println("DIAG test aStallThatCreditsDoNotFixIsAbortedAndResumedInTheSamePass")
         val mote = FakeMote(mtu = 247)
         val file = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 13)
         mote.addMemo(1, file)

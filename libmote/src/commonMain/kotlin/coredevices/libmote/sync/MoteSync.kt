@@ -77,6 +77,7 @@ class MoteSync(
     private var waiting = false
 
     private fun log(line: String) {
+        println("DIAG sync: $line")
         logger.i { line }
         _log.update { (it + line).takeLast(LOG_LINES) }
     }
@@ -157,6 +158,7 @@ class MoteSync(
     }
 
     private fun fail(e: Exception) {
+        println("DIAG fail ${e::class.simpleName}: ${e.stackTraceToString().take(3000)}")
         log("sync failed: ${e.message}")
         _state.value = MoteSyncState.Failed(e.message ?: e::class.simpleName ?: "error")
     }
