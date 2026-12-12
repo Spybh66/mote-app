@@ -143,6 +143,7 @@ internal class FakeMote(
 
     suspend fun run() {
         for (c in queue) {
+            println("DIAG mote run got op=${c[0]} connected=$connected")
             if (!connected) continue
             when (c[0].toInt() and 0xFF) {
                 MoteOp.GET_INFO -> respond(
@@ -236,6 +237,7 @@ internal class FakeMote(
             if (packets == recordAfterPackets) recording = true
             if (packets == vanishAfterPackets) { println("DIAG mote vanish"); connected = false }
         }
+        println("DIAG mote fetch loop ended end=$end aborted=$abortedByPhone")
         when {
             abortedByPhone -> respond(MoteOp.ABORT, MoteStatusCode.OK)
             end == MoteStatusCode.OK -> {

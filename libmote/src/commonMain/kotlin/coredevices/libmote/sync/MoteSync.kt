@@ -413,12 +413,14 @@ class MoteSync(
                 return true
             }
             while (true) {
+                println("DIAG stream wait at $pos")
                 val event = withTimeoutOrNull(STREAM_TIMEOUT) {
                     select<Pair<ByteArray, Boolean>> {
                         data.onReceive { it to true }
                         responses.onReceive { it to false }
                     }
                 }
+                println("DIAG stream event ${event?.second}")
                 if (event == null) {
                     // Most likely lost CREDIT writes (Write Without Response): top the device up once, then ABORT and
                     // resume from here. If the device is gone, that ABORT times out and the pass fails.

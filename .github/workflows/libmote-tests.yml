@@ -51,7 +51,7 @@ jobs:
           mv androidApp/src/google-services-dummy.json androidApp/src/google-services.json
           cp iosApp/iosApp/GoogleService-Info-dummy.plist iosApp/iosApp/GoogleService-Info.plist
       - name: Test libmote on the iOS simulator
-        run: ./gradlew :libmote:iosSimulatorArm64Test --tests "coredevices.libmote.sync.SelectTimeoutDiagTest" -i
+        run: ./gradlew :libmote:iosSimulatorArm64Test --tests "coredevices.libmote.sync.SelectTimeoutDiagTest" --tests "coredevices.libmote.sync.MoteSyncTest.deviceVanishing*" -i
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4

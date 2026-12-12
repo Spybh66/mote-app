@@ -63,6 +63,7 @@ class SelectTimeoutDiagTest {
         val fb = MutableSharedFlow<ByteArray>(extraBufferCapacity = 4096)
         val ja = backgroundScope.launch { fa.collect { a.send(it) } }
         val jb = backgroundScope.launch { fb.collect { b.send(it) } }
+        testScheduler.runCurrent()
         repeat(20) { fa.emit(ByteArray(244)) }
         repeat(20) { selectBoth() }
         println("DIAG t6 drained")
