@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -33,6 +34,7 @@ class MoteAutoSync(
     private val sync: MoteSync,
     private val settings: Settings,
     private val background: MoteBackgroundRunner,
+    private val pairing: MotePairing,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
     private val advertisements: () -> Flow<Advertisement> = {
         Scanner { filters { match { services = listOf(MoteUuids.SERVICE) } } }.advertisements
@@ -49,8 +51,9 @@ class MoteAutoSync(
         if (job != null) return
         _enabled.value = settings.getBoolean(KEY_ENABLED, true)
         job = scope.launch {
-            enabled.collectLatest { on ->
-                if (on) run()
+            // Runs only while on and a Mote is paired; re-pairing restarts it for the new device.
+            combine(enabled, pairing.paired) { on, paired -> paired.takeIf { on } }.collectLatest { paired ->
+                if (paired != null) run()
             }
         }
     }
@@ -85,7 +88,10 @@ class MoteAutoSync(
     private suspend fun awaitDevice(): String {
         while (true) {
             val found = withTimeoutOrNull(backoff.nextExpiry() ?: Duration.INFINITE) {
-                advertisements().first { backoff.allows(it.identifier.toString()) }
+                advertisements().first {
+                    val id = it.identifier.toString()
+                    pairing.isPaired(id) && backoff.allows(id)
+                }
             }
             if (found != null) return found.identifier.toString()
         }
@@ -99,6 +105,9 @@ class MoteAutoSync(
     }
 
     companion object {
+        /** Whether auto-sync is switched on, read straight from [settings] (for use before Koin is up). */
+        fun isEnabledIn(settings: Settings): Boolean = settings.getBoolean(KEY_ENABLED, true)
+
         private const val KEY_ENABLED = "mote_auto_sync_enabled"
         // Longer than the device's 120 s sync window, so a device seen again after this has woken anew.
         val HOLD_AFTER_SYNC = 2.minutes

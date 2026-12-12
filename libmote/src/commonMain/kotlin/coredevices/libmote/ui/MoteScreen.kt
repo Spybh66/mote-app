@@ -87,6 +87,7 @@ fun MoteScreen(onBack: () -> Unit, onOpenRecording: (recordingId: Long) -> Unit 
                     Switch(checked = autoSyncOn, onCheckedChange = { autoSync.setEnabled(it) })
                 }
             }
+            item { MotePairingCard() }
             item { MoteDeviceCard() }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

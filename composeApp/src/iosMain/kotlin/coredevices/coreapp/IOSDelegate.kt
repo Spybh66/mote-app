@@ -2,7 +2,9 @@ package coredevices.coreapp
 
 import coredevices.libmote.di.libMoteModule
 import coredevices.coreapp.mote.MoteNotifications
+import com.russhwolf.settings.Settings
 import coredevices.libmote.sync.MoteAutoSync
+import coredevices.libmote.sync.configureMoteBleRestoration
 import co.touchlab.crashkios.crashlytics.enableCrashlytics
 import co.touchlab.crashkios.crashlytics.setCrashlyticsUnhandledExceptionHook
 import co.touchlab.kermit.Logger
@@ -203,6 +205,8 @@ object IOSDelegate : KoinComponent {
         val analyticsBackendModule = module {
             single { analyticsBackendLogger } bind AnalyticsBackend::class
         }
+        // Before anything touches Bluetooth: lets iOS relaunch the app for Mote auto-sync (see the function).
+        configureMoteBleRestoration(Settings())
         startKoin {
             modules(
                 iosDefaultModule,
