@@ -19,6 +19,9 @@ internal interface MoteLink {
     suspend fun writeControlPoint(bytes: ByteArray, withResponse: Boolean)
 
     suspend fun readStatus(): ByteArray
+
+    /** Status notifications (`docs/mote/gatt.md` §6), e.g. when a recording ends. */
+    fun statusNotifications(): Flow<ByteArray>
 }
 
 internal class KableMoteLink(private val p: Peripheral) : MoteLink {
@@ -42,4 +45,6 @@ internal class KableMoteLink(private val p: Peripheral) : MoteLink {
     }
 
     override suspend fun readStatus(): ByteArray = p.read(status)
+
+    override fun statusNotifications(): Flow<ByteArray> = p.observe(status)
 }

@@ -39,7 +39,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 sealed interface MoteSyncState {
@@ -153,12 +155,31 @@ class MoteSync(
     private inner class Session(private val link: MoteLink, private val name: String) {
         private val responses = Channel<ByteArray>(Channel.UNLIMITED)
         private val data = Channel<ByteArray>(Channel.UNLIMITED)
+        /** Whether the device is recording, from Status notifications and reads. */
+        private val recording = MutableStateFlow(false)
+        /** Set once a recording outlasted [RECORDING_WAIT]: don't wait again in this pass. */
+        private var recordingWaitExpired = false
 
         suspend fun run(): Int = coroutineScope {
             val cpReady = CompletableDeferred<Unit>()
             val dataReady = CompletableDeferred<Unit>()
             launch { link.controlPointIndications { cpReady.complete(Unit) }.collect { responses.send(it) } }
             launch { link.dataNotifications { dataReady.complete(Unit) }.collect { data.send(it) } }
+            launch {
+                try {
+                    link.statusNotifications().collect { raw ->
+                        val st = try { MoteStatus.parse(raw) } catch (e: MoteProtocolException) { return@collect }
+                        recording.value = st.recording
+                        val at = Clock.System.now().toEpochMilliseconds()
+                        statusStore.update(name, at) { it.with(st, at) }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Optional: waitForRecordingEnd() also polls the Status read.
+                    logger.w(e) { "Status notifications unavailable" }
+                }
+            }
             withTimeout(10.seconds) {
                 cpReady.await()
                 dataReady.await()
@@ -213,6 +234,7 @@ class MoteSync(
 
         private suspend fun readStatus(): MoteStatus {
             val st = MoteStatus.parse(link.readStatus())
+            recording.value = st.recording
             val at = Clock.System.now().toEpochMilliseconds()
             statusStore.update(name, at) { it.with(st, at) }
             return st
@@ -250,12 +272,34 @@ class MoteSync(
             return true
         }
 
-        /** Returns the verified file, or null when the device aborted for a recording. */
+        /**
+         * Waits, still connected, for a recording on the device to end (spec §4: resume once a Status notification says
+         * it ended). Polls the Status read too, in case a notification is missed. False if it outlasts [RECORDING_WAIT].
+         */
+        private suspend fun waitForRecordingEnd(memoId: Long): Boolean {
+            if (recordingWaitExpired) return false
+            readStatus()
+            if (!recording.value) return true
+            log("memo $memoId: device is recording, waiting for it to finish")
+            val ended = withTimeoutOrNull(RECORDING_WAIT) {
+                while (recording.value) {
+                    if (withTimeoutOrNull(STATUS_POLL) { recording.first { !it } } == null) readStatus()
+                }
+            } != null
+            if (!ended) {
+                recordingWaitExpired = true
+                log("memo $memoId: still recording after ${RECORDING_WAIT.inWholeSeconds} s, will resume next time")
+            }
+            return ended
+        }
+
+        /** Returns the verified file, or null when a recording on the device kept it busy for too long. */
         private suspend fun fetch(e: MemoListEntry, index: Int, total: Int): ByteArray? {
             var buf: ByteArray? = null
             var pos = 0L
             var crc = 0u
             var attempts = 0
+            var recordingWaits = 0
             while (true) {
                 while (data.tryReceive().isSuccess) { /* drop leftovers of an earlier transfer */ }
                 while (responses.tryReceive().isSuccess) { /* and its late end-of-file indication */ }
@@ -263,6 +307,7 @@ class MoteSync(
                     command(MoteCommands.fetch(e.id, pos, INITIAL_CREDITS))
                 } catch (x: MoteCommandException) {
                     if (x.status == MoteStatusCode.BUSY.code) {
+                        if (recordingWaits++ < MAX_RECORDING_WAITS && waitForRecordingEnd(e.id)) continue
                         log("memo ${e.id}: device busy (recording), skipping for now")
                         return null
                     }
@@ -276,7 +321,7 @@ class MoteSync(
                     is StreamResult.Gap -> {
                         pos = r.pos
                         if (++attempts > MAX_RESUMES) throw MoteProtocolException("memo ${e.id}: too many gaps")
-                        log("memo ${e.id}: gap at $pos, resuming")
+                        log("memo ${e.id}: ${r.reason} at $pos, resuming")
                         try {
                             command(MoteCommands.abort())
                         } catch (x: MoteCommandException) {
@@ -285,7 +330,10 @@ class MoteSync(
                         continue
                     }
                     is StreamResult.Aborted -> {
-                        log("memo ${e.id}: device started recording, will resume next time")
+                        // The device ended the FETCH itself; resume from the last good byte once it stops recording.
+                        pos = r.pos
+                        log("memo ${e.id}: device started recording at $pos of ${buf.size} B")
+                        if (recordingWaits++ < MAX_RECORDING_WAITS && waitForRecordingEnd(e.id)) continue
                         return null
                     }
                 }
@@ -301,6 +349,7 @@ class MoteSync(
         private suspend fun stream(buf: ByteArray, startPos: Long, e: MemoListEntry, index: Int, total: Int): StreamResult {
             var pos = startPos
             var packets = 0
+            var nudged = false
             fun take(raw: ByteArray): Boolean {
                 val pkt = MoteDataPacket.parse(raw)
                 if (pkt.offset != pos) return false
@@ -310,12 +359,22 @@ class MoteSync(
                 return true
             }
             while (true) {
-                val event = withTimeout(STREAM_TIMEOUT) {
+                val event = withTimeoutOrNull(STREAM_TIMEOUT) {
                     select<Pair<ByteArray, Boolean>> {
                         data.onReceive { it to true }
                         responses.onReceive { it to false }
                     }
                 }
+                if (event == null) {
+                    // Most likely lost CREDIT writes (Write Without Response): top the device up once, then ABORT and
+                    // resume from here. If the device is gone, that ABORT times out and the pass fails.
+                    if (nudged) return StreamResult.Gap(pos, "stalled")
+                    nudged = true
+                    log("memo ${e.id}: no data for ${STREAM_TIMEOUT.inWholeSeconds} s at $pos, sending credits")
+                    link.writeControlPoint(MoteCommands.credit(INITIAL_CREDITS), withResponse = false)
+                    continue
+                }
+                nudged = false
                 if (event.second) {
                     if (!take(event.first)) return StreamResult.Gap(pos)
                     packets++
@@ -335,7 +394,7 @@ class MoteSync(
                     }
                     return StreamResult.Done(pos)
                 }
-                if (r.status == MoteStatusCode.ABORTED_BY_RECORDING.code) return StreamResult.Aborted
+                if (r.status == MoteStatusCode.ABORTED_BY_RECORDING.code) return StreamResult.Aborted(pos)
                 throw MoteCommandException(MoteOp.FETCH, r.status)
             }
         }
@@ -343,8 +402,8 @@ class MoteSync(
 
     private sealed interface StreamResult {
         data class Done(val pos: Long) : StreamResult
-        data class Gap(val pos: Long) : StreamResult
-        data object Aborted : StreamResult
+        data class Gap(val pos: Long, val reason: String = "gap") : StreamResult
+        data class Aborted(val pos: Long) : StreamResult
     }
 
     companion object {
@@ -355,6 +414,10 @@ class MoteSync(
         private const val INITIAL_CREDITS = 32
         private const val CREDIT_BATCH = 16
         private const val MAX_RESUMES = 3
+        private const val MAX_RECORDING_WAITS = 3
+        /** How long a sync stays connected waiting for a recording to end; a longer one resumes next pass. */
+        private val RECORDING_WAIT = 2.minutes
+        private val STATUS_POLL = 5.seconds
         private const val MAX_ROUNDS = 3
         private const val LOG_LINES = 50
     }

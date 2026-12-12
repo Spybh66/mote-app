@@ -40,6 +40,10 @@ data class StoredMemoMeta(
 @Serializable
 data class RemovedAudio(val codec: MoteCodec, val durationMs: Long)
 
+/** A re-delivered memo keeps what is already known about it, so it is not transcribed twice. */
+internal fun StoredMemoMeta.keepingStateOf(old: StoredMemoMeta): StoredMemoMeta =
+    copy(ingested = old.ingested, syncedAtMs = old.syncedAtMs, startMs = old.startMs, startApproximate = old.startApproximate)
+
 data class StoredMemo(
     val name: String,
     val file: Path,
@@ -68,7 +72,7 @@ class MoteMemoStore(private val dir: Path = Path(moteDataDirectory(), "mote")) {
         val tmp = Path(dir, "$name.mt.tmp")
         SystemFileSystem.sink(tmp).buffered().use { it.write(file) }
         SystemFileSystem.atomicMove(tmp, Path(dir, "$name.mt"))
-        writeMeta(name, meta)
+        writeMeta(name, existingMeta(name)?.let { old -> meta.keepingStateOf(old) } ?: meta)
         refreshBlocking()
         _memos.value.first { it.name == name }
     }
@@ -81,6 +85,22 @@ class MoteMemoStore(private val dir: Path = Path(moteDataDirectory(), "mote")) {
     suspend fun markIngested(memo: StoredMemo) = withContext(Dispatchers.IO) {
         writeMeta(memo.name, memo.meta.copy(ingested = true))
         refreshBlocking()
+    }
+
+    /**
+     * The sidecar of a memo saved before, if any. The same memo comes again when a sync saved it but could not DELETE it
+     * on the device (link lost, device busy): the name is the same (device, memo id, boot, uptime), and its sidecar can
+     * outlive its audio (memo cleanup), so look for the `.json`.
+     */
+    private fun existingMeta(name: String): StoredMemoMeta? {
+        val p = Path(dir, "$name.json")
+        if (!SystemFileSystem.exists(p)) return null
+        return try {
+            json.decodeFromString(StoredMemoMeta.serializer(), readBytes(p).decodeToString())
+        } catch (e: Exception) {
+            logger.w(e) { "unreadable sidecar $p, replacing it" }
+            null
+        }
     }
 
     private fun writeMeta(name: String, meta: StoredMemoMeta) {
