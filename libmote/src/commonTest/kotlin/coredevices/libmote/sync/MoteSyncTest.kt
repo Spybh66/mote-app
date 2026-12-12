@@ -6,6 +6,7 @@ import coredevices.libmote.protocol.MoteOp
 import coredevices.libmote.protocol.MoteStatusCode
 import coredevices.libmote.store.MoteMemoStore
 import coredevices.libmote.store.StoredMemo
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -37,7 +38,9 @@ class MoteSyncTest {
 
     private fun TestScope.harness(mote: FakeMote): Harness {
         backgroundScope.launch { mote.run() }
-        return Harness(MoteSync(store, MoteDeviceStatusStore(MapSettings()), backgroundScope), mote)
+        val settings = MapSettings()
+        val pairing = MotePairing(settings, scanAdvertisements = { emptyFlow() })
+        return Harness(MoteSync(store, MoteDeviceStatusStore(settings), pairing, backgroundScope), mote)
     }
 
     /** One connection: the protocol part of a sync pass, then the phone disconnects. */
