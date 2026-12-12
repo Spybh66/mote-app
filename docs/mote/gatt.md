@@ -139,7 +139,7 @@ While recording, GET_INFO, LIST, SET_TIME and Status reads work; FETCH and DELET
 | 0x02 | LIST | `u32 after_id` (0 = from the start) | `u8 n, u8 more, n × entry` |
 | 0x03 | FETCH | `u32 id, u32 offset, u16 credits` | `u32 file_size, u32 crc32` — then data flows (§5) |
 | 0x04 | CREDIT | `u16 credits` | **no response** (Write Without Response) |
-| 0x05 | ABORT | — | — (stops the running FETCH: `0x80 0x05 OK`; with no FETCH running: `NO_TRANSFER`) |
+| 0x05 | ABORT | — | — (stops the running FETCH: `0x80 0x05 OK`, and no FETCH done indication; with no FETCH running: `NO_TRANSFER`. Every ABORT gets exactly one answer: one that arrives as the FETCH completes gets the FETCH done indication first, then `NO_TRANSFER`) |
 | 0x06 | DELETE | `u32 id` | — |
 | 0x07 | SET_TIME | `u64 unix_ms` | — |
 
