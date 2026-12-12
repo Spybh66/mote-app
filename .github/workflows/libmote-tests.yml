@@ -1,0 +1,56 @@
+# libmote unit tests on the iOS simulator: covers the platform Opus decoder (AVAudioConverter),
+# which upstream's Build workflow only compiles. ~15 min; free on a public repo.
+name: libmote iOS tests
+
+on:
+  push:
+    branches:
+      - "mote/**"
+      - "wip/**"
+    paths:
+      - "libmote/**"
+      - "resampler/**"
+      - ".github/workflows/libmote-tests.yml"
+  workflow_dispatch:
+
+jobs:
+  ios-sim:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Setup JDK
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 17
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Cache build deps
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: libmote-ios-deps-${{ runner.os }}-${{ hashFiles('gradle/**', 'gradlew*', 'gradle.properties', '*.gradle*') }}
+          restore-keys: |
+            libmote-ios-deps-${{ runner.os }}-
+            mote-ios-deps-${{ runner.os }}-
+            ios-deps-${{ runner.os }}-
+      - name: Set up Xcode
+        run: sudo xcode-select --switch /Applications/Xcode_26.2.app/Contents/Developer
+      - name: Dummy Firebase configs
+        run: |
+          mv androidApp/src/google-services-dummy.json androidApp/src/google-services.json
+          cp iosApp/iosApp/GoogleService-Info-dummy.plist iosApp/iosApp/GoogleService-Info.plist
+      - name: Test libmote on the iOS simulator
+        run: ./gradlew :libmote:iosSimulatorArm64Test
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: libmote-ios-test-report
+          path: libmote/build/reports/tests/
+          retention-days: 14
