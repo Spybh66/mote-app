@@ -1,0 +1,82 @@
+# Builds an unsigned iPhone app (.ipa) for sideloading (Sideloadly / AltStore re-sign it with a free Apple ID).
+name: Mote iOS (unsigned IPA)
+
+on:
+  push:
+    branches:
+      - "mote/**"
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - name: Setup JDK
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 17
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 0 # versionName comes from the latest git tag
+      - name: Cache build deps
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: mote-ios-deps-${{ runner.os }}-${{ hashFiles('gradle/**', 'gradlew*', 'gradle.properties', '*.gradle*') }}
+          restore-keys: |
+            mote-ios-deps-${{ runner.os }}-
+            ios-deps-${{ runner.os }}-
+      - name: Set up Xcode
+        run: sudo xcode-select --switch /Applications/Xcode_26.2.app/Contents/Developer
+      - name: Dummy Firebase configs
+        run: |
+          mv androidApp/src/google-services-dummy.json androidApp/src/google-services.json
+          cp iosApp/iosApp/GoogleService-Info-dummy.plist iosApp/iosApp/GoogleService-Info.plist
+      - name: Strip entitlements a free Apple ID cannot sign
+        run: |
+          E=iosApp/iosApp/iosApp.entitlements
+          for k in aps-environment com.apple.developer.applesignin com.apple.developer.associated-domains com.apple.developer.healthkit; do
+            /usr/libexec/PlistBuddy -c "Delete :$k" "$E" || true
+          done
+          cat "$E"
+      - name: CocoaPods
+        run: ./gradlew podInstall
+      - name: Build app (unsigned, Debug)
+        run: |
+          mkdir -p build
+          xcodebuild build \
+            -workspace iosApp/iosApp.xcworkspace \
+            -scheme iosApp \
+            -configuration Debug \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            | tee build/xcodebuild.log | grep -E "error:|warning: .*(Mote|composeApp)|BUILD (SUCCEEDED|FAILED)|\*\*" || true
+          test -d build/dd/Build/Products/Debug-iphoneos/*.app
+      - name: Package IPA
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/dd/Build/Products/Debug-iphoneos/*.app build/ipa/Payload/
+          cd build/ipa && zip -qry ../Mote-unsigned.ipa Payload
+          ls -lh ../Mote-unsigned.ipa
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mote-unsigned-ipa
+          path: build/Mote-unsigned.ipa
+          retention-days: 14
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
