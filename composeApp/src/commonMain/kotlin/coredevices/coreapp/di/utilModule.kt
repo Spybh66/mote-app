@@ -8,6 +8,7 @@ import coredevices.CoreBackgroundSync
 import coredevices.EnableExperimentalDevices
 import coredevices.analytics.CoreAnalytics
 import coredevices.coreapp.mote.AppMoteMemoServices
+import coredevices.coreapp.mote.MoteAudioCleanup
 import coredevices.coreapp.mote.MoteNotifications
 import coredevices.coreapp.mote.MoteTranscription
 import coredevices.analytics.HeartbeatMetricsSource
@@ -87,6 +88,7 @@ val utilModule = module {
     singleOf(::MoteTranscription)
     singleOf(::AppMoteMemoServices) bind MoteMemoServices::class
     singleOf(::MoteNotifications)
+    singleOf(::MoteAudioCleanup)
     singleOf(::PushMessaging)
     singleOf(::CoreDeepLinkHandler)
     singleOf(::RealThemeProvider) bind ThemeProvider::class

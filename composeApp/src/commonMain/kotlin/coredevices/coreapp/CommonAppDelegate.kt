@@ -10,6 +10,7 @@ import coredevices.analytics.CoreAnalytics
 import coredevices.analytics.PROP_FIREBASE_UID
 import coredevices.analytics.setUser
 import coredevices.coreapp.api.BugReports
+import coredevices.coreapp.mote.MoteAudioCleanup
 import coredevices.coreapp.mote.MoteTranscription
 import coredevices.coreapp.push.PushMessaging
 import coredevices.coreapp.ui.screens.SHOWN_ONBOARDING
@@ -173,6 +174,7 @@ class CommonAppDelegate(
         usersDao.init()
         // Not a constructor parameter: singleOf() takes at most 22 and this class is at the limit.
         org.koin.mp.KoinPlatform.getKoin().get<MoteTranscription>().start()
+        org.koin.mp.KoinPlatform.getKoin().get<MoteAudioCleanup>().start()
         GlobalScope.launch(Dispatchers.Default) {
             usersDao.initUserDevToken(pebbleAccountProvider.get().devToken.value)
         }

@@ -12,6 +12,7 @@ import coredevices.libmote.ui.MemoPlayback
 import coredevices.libmote.ui.MemoTranscript
 import coredevices.libmote.ui.MoteMemoServices
 import coredevices.ring.util.AudioPlayer
+import coredevices.ring.storage.RecordingStorage
 import coredevices.ring.util.PlaybackState
 import coredevices.util.AudioEncoding
 import kotlinx.coroutines.Job
@@ -29,6 +30,7 @@ import kotlinx.io.Buffer
 class AppMoteMemoServices(
     private val store: MoteMemoStore,
     private val recordingEntryDao: RecordingEntryDao,
+    private val recordingStorage: RecordingStorage,
     private val scope: LibIndexCoroutineScope,
 ) : MoteMemoServices {
     private val logger = Logger.withTag("AppMoteMemoServices")
@@ -43,13 +45,6 @@ class AppMoteMemoServices(
         _playback.value = MemoPlayback(memo.name, 0f)
         playJob = scope.launch {
             try {
-                val pcm = MemoDecoder.decodeToPcm16k(store.read(memo))
-                val bytes = ByteArray(pcm.size * 2)
-                for (i in pcm.indices) {
-                    val v = pcm[i].toInt()
-                    bytes[2 * i] = v.toByte()
-                    bytes[2 * i + 1] = (v shr 8).toByte()
-                }
                 val p = AudioPlayer()
                 player = p
                 var started = false
@@ -66,7 +61,19 @@ class AppMoteMemoServices(
                         }
                     }
                 }.launchIn(this)
-                p.playRaw(Buffer().apply { write(bytes) }, MemoDecoder.OUTPUT_RATE.toLong(), AudioEncoding.PCM_16BIT, bytes.size.toLong())
+                if (memo.hasAudio) {
+                    val pcm = MemoDecoder.decodeToPcm16k(store.read(memo))
+                    val bytes = ByteArray(pcm.size * 2)
+                    for (i in pcm.indices) {
+                        val v = pcm[i].toInt()
+                        bytes[2 * i] = v.toByte()
+                        bytes[2 * i + 1] = (v shr 8).toByte()
+                    }
+                    p.playRaw(Buffer().apply { write(bytes) }, MemoDecoder.OUTPUT_RATE.toLong(), AudioEncoding.PCM_16BIT, bytes.size.toLong())
+                } else {
+                    val (source, info) = recordingStorage.openRecordingSource(MoteTranscription.fileIdFor(memo))
+                    p.playRaw(source, info.cachedMetadata.sampleRate.toLong(), AudioEncoding.PCM_16BIT, info.size)
+                }
             } catch (e: Exception) {
                 logger.e(e) { "could not play ${memo.name}" }
                 if (_playback.value?.memoName == memo.name) _playback.value = null
