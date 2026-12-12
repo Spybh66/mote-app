@@ -460,6 +460,11 @@ public interface LockerApi {
     public suspend fun waitUntilAppSyncedToWatch(id: Uuid, identifier: PebbleIdentifier, timeout: Duration): Boolean
     /** Also erases everything the app stored, on this phone and on connected watches. */
     public suspend fun removeApp(id: Uuid): Boolean
+    /**
+     * Erases what the app stored on this phone (localStorage, secure storage, files) as an uninstall would, but keeps it
+     * installed with its permissions. For a plugin stuck on stored state. A running script keeps what it already read.
+     */
+    public suspend fun resetAppData(id: Uuid)
     public suspend fun addAppToLocker(app: LockerEntry, granted: Map<String, Boolean?> = emptyMap())
     /** [permissions]: the user's decisions for these apps from other devices or the web store. */
     public suspend fun addAppsToLocker(

@@ -247,6 +247,7 @@ public class FakeLibPebble : LibPebble {
     ): Boolean = true
 
     override suspend fun removeApp(id: Uuid): Boolean = true
+    override suspend fun resetAppData(id: Uuid) {}
     override suspend fun reviewSideload(pbwPath: Path): InstallReview? = null
     override suspend fun getAppFile(uuid: Uuid, name: String): String? = null
 

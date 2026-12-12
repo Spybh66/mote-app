@@ -14,7 +14,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +75,12 @@ import coreapp.pebble.generated.resources.watchapp_settings_open_in_browser_titl
 import coreapp.pebble.generated.resources.watchapp_settings_permission_request
 import coreapp.pebble.generated.resources.watchapp_settings_permissions
 import coreapp.pebble.generated.resources.watchapp_settings_review
+import coreapp.pebble.generated.resources.watchapp_settings_more
+import coreapp.pebble.generated.resources.watchapp_settings_reset_data
+import coreapp.pebble.generated.resources.watchapp_settings_reset_data_confirm
+import coreapp.pebble.generated.resources.watchapp_settings_reset_data_done
+import coreapp.pebble.generated.resources.watchapp_settings_reset_data_message
+import coreapp.pebble.generated.resources.watchapp_settings_reset_data_title
 import coreapp.pebble.generated.resources.watchapp_settings_title
 import coreapp.pebble.generated.resources.watchapp_settings_wants_to_open
 import coreapp.util.generated.resources.back
@@ -394,6 +403,7 @@ fun WatchappSettingsScreen(
                                     AppPermissionsSection(webViewUuid, collapsible = false)
                                 }
                             }
+                            ResetAppDataAction(webViewUuid, title, snackbarHostState)
                         }
                     },
                 )
@@ -523,5 +533,51 @@ private class SettingsRequestInterceptor(
         }
 
         return WebRequestInterceptResult.Reject
+    }
+}
+
+/**
+ * Overflow menu with "Reset app data": erases what the app or plugin stored on this phone, keeping it installed with its
+ * permissions. For a plugin stuck on its own saved state that its settings page can't clear.
+ */
+@Composable
+private fun ResetAppDataAction(appUuid: Uuid, title: String, snackbarHostState: SnackbarHostState) {
+    val libPebble = koinInject<LibPebble>()
+    val scope = rememberCoroutineScope()
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf(false) }
+    val done = stringResource(Res.string.watchapp_settings_reset_data_done, title)
+    Box {
+        IconButton(onClick = { menuOpen = true }) {
+            Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.watchapp_settings_more))
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(Res.string.watchapp_settings_reset_data)) },
+                onClick = {
+                    menuOpen = false
+                    confirming = true
+                },
+            )
+        }
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(Res.string.watchapp_settings_reset_data_title, title)) },
+            text = { Text(stringResource(Res.string.watchapp_settings_reset_data_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirming = false
+                    scope.launch {
+                        libPebble.resetAppData(appUuid)
+                        snackbarHostState.showSnackbar(done, duration = SnackbarDuration.Long)
+                    }
+                }) { Text(stringResource(Res.string.watchapp_settings_reset_data_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) { Text(stringResource(UtilRes.string.cancel)) }
+            },
+        )
     }
 }

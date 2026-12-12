@@ -479,12 +479,22 @@ internal class Locker internal constructor(
         performCacheCleanup()
     }
 
+    override suspend fun resetAppData(id: Uuid) {
+        logger.i { "Resetting stored data of $id" }
+        deleteStoredData(id)
+    }
+
+    /** localStorage, secure storage and files: what the app wrote, not what the user granted it. */
+    private suspend fun deleteStoredData(id: Uuid) {
+        createJSSettings(appContext, id.toString()).clear()
+        pluginSecureStorage(appContext, id).destroy()
+        pluginFileAccess.destroy(id)
+    }
+
     private suspend fun deleteAppData(ids: List<Uuid>) = ids.forEach { id ->
         try {
             appPermissionDao.deleteByAppUuid(id)
-            createJSSettings(appContext, id.toString()).clear()
-            pluginSecureStorage(appContext, id).destroy()
-            pluginFileAccess.destroy(id)
+            deleteStoredData(id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

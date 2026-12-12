@@ -470,6 +470,14 @@
     <string name="watchapp_settings_configuring">Configuring %1$s</string>
     <string name="watchapp_settings_permissions">Permissions</string>
     <string name="watchapp_settings_cant_open_safely">These settings can't be opened safely on this device.</string>
+    <string name="watchapp_settings_more">More</string>
+    <string name="watchapp_settings_reset_data">Reset app data</string>
+    <!-- %1$s is the app name -->
+    <string name="watchapp_settings_reset_data_title">Reset %1$s?</string>
+    <string name="watchapp_settings_reset_data_message">Erases everything it saved on this phone, including sign-ins and pending work, as if it were newly installed. It stays installed with its permissions. Close and reopen this app afterwards.</string>
+    <string name="watchapp_settings_reset_data_confirm">Reset</string>
+    <!-- %1$s is the app name -->
+    <string name="watchapp_settings_reset_data_done">%1$s was reset. Close and reopen this app to finish.</string>
 
     <string name="contact_dev_title">Contact the developer</string>
     <!-- %1$s is the app name -->
