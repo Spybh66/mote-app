@@ -1101,6 +1101,15 @@ fun rememberSettingsItemsState(navBarNav: NavBarNav?, snackbarDisplay: SnackbarD
                     actionIcon = Icons.AutoMirrored.Default.Launch,
                 ) },
                 navBarNav?.let { nav -> basicSettingsActionItem(
+                    title = SettingsText("Mote"),
+                    description = SettingsText("Sync voice memos from a Mote recorder"),
+                    topLevelType = TopLevelType.Phone,
+                    section = Section.General,
+                    action = {
+                        nav.navigateTo(CommonRoutes.MoteRoute)
+                    },
+                ) },
+                navBarNav?.let { nav -> basicSettingsActionItem(
                     title = SettingsText(Res.string.settings_getting_started),
                     topLevelType = TopLevelType.Phone,
                     section = Section.Support,

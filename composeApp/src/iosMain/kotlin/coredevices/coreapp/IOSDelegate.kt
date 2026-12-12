@@ -1,5 +1,6 @@
 package coredevices.coreapp
 
+import coredevices.libmote.di.libMoteModule
 import co.touchlab.crashkios.crashlytics.enableCrashlytics
 import co.touchlab.crashkios.crashlytics.setCrashlyticsUnhandledExceptionHook
 import co.touchlab.kermit.Logger
@@ -205,6 +206,7 @@ object IOSDelegate : KoinComponent {
                 apiModule,
                 utilModule,
                 watchModule,
+                libMoteModule,
                 analyticsBackendModule,
             )
         }

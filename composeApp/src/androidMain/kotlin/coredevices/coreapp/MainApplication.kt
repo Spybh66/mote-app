@@ -1,5 +1,6 @@
 package coredevices.coreapp
 
+import coredevices.libmote.di.libMoteModule
 import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
@@ -96,6 +97,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
                 apiModule,
                 utilModule,
                 watchModule,
+                libMoteModule,
             )
         }
         koinStarted = true

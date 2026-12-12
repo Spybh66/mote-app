@@ -32,6 +32,9 @@ object CommonRoutes {
     data object TroubleshootingRoute : CoreRoute
 
     @Serializable
+    data object MoteRoute : CoreRoute
+
+    @Serializable
     data class ViewBugReportRoute(
         val conversationId: String,
     ) : CoreRoute

@@ -1,5 +1,6 @@
 package coredevices.coreapp.ui.navigation
 
+import coredevices.libmote.ui.MoteScreen
 import CommonRoutes
 import CoreNav
 import CoreRoute
@@ -141,6 +142,9 @@ fun AppNavHost(navController: NavHostController, startDestination: Any) {
         )
         dialog<CommonRoutes.SpeechModelDownloadDialog> {
             SpeechModelDownloadDialog(onDismiss = { coreNav.goBack() })
+        }
+        composable<CommonRoutes.MoteRoute> {
+            MoteScreen(onBack = { coreNav.goBack() })
         }
         if (CommonBuildKonfig.QA) {
             composable<CommonRoutes.BugReport>(
