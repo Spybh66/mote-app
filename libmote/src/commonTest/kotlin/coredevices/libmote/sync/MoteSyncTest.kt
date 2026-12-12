@@ -193,6 +193,40 @@ class MoteSyncTest {
         assertSynced(mote, 1, file)
     }
 
+    @Test
+    fun deviceVanishingMidTransferFailsAndTheNextPassSyncsTheMemo() = runTest {
+        val mote = FakeMote()
+        val file = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 12)
+        mote.addMemo(1, file)
+        mote.vanishAfterPackets = 20
+        val h = harness(mote)
+
+        assertIs<MoteSyncState.Failed>(h.pass())
+        assertTrue(mote.hasMemo(1))
+        assertTrue(store.memos.value.isEmpty())
+
+        assertEquals(MoteSyncState.Finished(NAME, 1), h.pass())
+        assertSynced(mote, 1, file)
+    }
+
+    @Test
+    fun lostCreditsStallTheFetchUntilThePhoneGivesUp() = runTest {
+        val mote = FakeMote()
+        val file = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 13)
+        mote.addMemo(1, file)
+        // the device spends its first 32 credits and waits for more
+        mote.creditsToLose = 2
+        val h = harness(mote)
+
+        assertIs<MoteSyncState.Failed>(h.pass())
+        assertTrue(mote.hasMemo(1))
+        assertFalse(MoteOp.DELETE in mote.ops())
+
+        assertEquals(MoteSyncState.Finished(NAME, 1), h.pass())
+        assertEquals(listOf(0L, 0L), mote.fetchOffsets(1))
+        assertSynced(mote, 1, file)
+    }
+
     private companion object {
         const val NAME = "Mote-TEST"
     }

@@ -83,14 +83,20 @@ class MoteSync(
         return scope.launch {
             try {
                 pass()
+            } catch (e: TimeoutCancellationException) {
+                fail(e)
             } catch (e: CancellationException) {
                 _state.value = MoteSyncState.Idle
                 throw e
             } catch (e: Exception) {
-                log("sync failed: ${e.message}")
-                _state.value = MoteSyncState.Failed(e.message ?: e::class.simpleName ?: "error")
+                fail(e)
             }
         }.also { job = it }
+    }
+
+    private fun fail(e: Exception) {
+        log("sync failed: ${e.message}")
+        _state.value = MoteSyncState.Failed(e.message ?: e::class.simpleName ?: "error")
     }
 
     fun cancel() {
