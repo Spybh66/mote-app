@@ -60,6 +60,10 @@ class RingButtonViewModel(
         gestureRouting.setCommand(gesture, command)
     }
 
+    fun followHoldForMote() {
+        gestureRouting.followHoldForMote()
+    }
+
     fun disableWebhook(gesture: RingGesture) {
         webhookPreferences.setEnabled(gesture, false)
     }

@@ -7,7 +7,6 @@ import coredevices.libmote.store.MoteMemoStore
 import coredevices.libmote.store.StoredMemo
 import coredevices.ring.service.button.RingGesture
 import coredevices.ring.service.recordings.RecordingProcessingQueue
-import coredevices.ring.service.toButtonSequenceString
 import coredevices.ring.storage.RecordingStorage
 import coredevices.util.CoreConfigHolder
 import kotlinx.coroutines.flow.launchIn
@@ -73,10 +72,8 @@ class MoteTranscription(
         val recordedAt = memo.start ?: Instant.fromEpochMilliseconds(memo.meta.syncedAtMs)
         processingQueue.queueLocalAudioProcessing(
             fileId = fileId,
-            // A Mote memo stands in for the ring's Hold & Talk: it takes that gesture's route (Index agent,
-            // on-device agent, web search, an agent plugin, webhook only) and its webhook, set in
-            // Index settings > Button Actions.
-            buttonSequence = MOTE_BUTTON_SEQUENCE,
+            // Routed by the Mote row in Index settings > Button Actions, which defaults to Hold & Talk's route.
+            buttonSequence = RingGesture.MOTE_SOURCE_TAG,
             recordedAt = recordedAt,
         )
         store.markIngested(memo)
@@ -100,9 +97,6 @@ class MoteTranscription(
 
     companion object {
         const val FILE_PREFIX: String = "mote-"
-
-        /** The ring gesture Mote memos are routed as. */
-        val MOTE_BUTTON_SEQUENCE: String = RingGesture.Hold.sequence.toButtonSequenceString()
 
         /** Recording file id a memo is stored under in the app's recording storage. */
         fun fileIdFor(memo: StoredMemo): String = FILE_PREFIX + memo.name

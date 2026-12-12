@@ -596,6 +596,9 @@
     <string name="settings_gesture_double_click">Double click</string>
     <string name="settings_gesture_triple_click">Triple click</string>
     <string name="settings_gesture_hold">Hold &amp; Talk</string>
+    <string name="settings_gesture_mote">Mote</string>
+    <string name="settings_gesture_follow_hold">Same as Hold &amp; Talk</string>
+    <string name="settings_gesture_sub_follow_hold">Memos take Hold &amp; Talk's route and webhook</string>
     <string name="settings_gesture_click_hold">Double click &amp; hold</string>
     <string name="settings_gesture_dest_play_pause">Play/Pause</string>
     <string name="settings_gesture_dest_next_track">Next track</string>

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Power
 import androidx.compose.material.icons.filled.Search
@@ -76,6 +77,9 @@ import coreapp.ring.generated.resources.settings_gesture_also
 import coreapp.ring.generated.resources.settings_gesture_also_send_to_webhook
 import coreapp.ring.generated.resources.settings_gesture_click
 import coreapp.ring.generated.resources.settings_gesture_click_hold
+import coreapp.ring.generated.resources.settings_gesture_follow_hold
+import coreapp.ring.generated.resources.settings_gesture_mote
+import coreapp.ring.generated.resources.settings_gesture_sub_follow_hold
 import coreapp.ring.generated.resources.settings_gesture_command
 import coreapp.ring.generated.resources.settings_gesture_command_help
 import coreapp.ring.generated.resources.settings_gesture_command_placeholder
@@ -139,6 +143,7 @@ val RingGesture.gestureLabel: String
         RingGesture.TripleClick -> "Triple click"
         RingGesture.Hold -> "Hold & Talk"
         RingGesture.ClickHold -> "Double click & hold"
+        RingGesture.Mote -> "Mote"
     }
 
 val RingGesture.gestureLabelRes: StringResource
@@ -148,6 +153,7 @@ val RingGesture.gestureLabelRes: StringResource
         RingGesture.TripleClick -> Res.string.settings_gesture_triple_click
         RingGesture.Hold -> Res.string.settings_gesture_hold
         RingGesture.ClickHold -> Res.string.settings_gesture_click_hold
+        RingGesture.Mote -> Res.string.settings_gesture_mote
     }
 
 /** Press pattern drawn as one rounded segment per press: [DOT] wide is a click, wider is a hold. */
@@ -158,6 +164,7 @@ val RingGesture.glyph: List<Dp>
         RingGesture.TripleClick -> listOf(DOT, DOT, DOT)
         RingGesture.Hold -> listOf(38.dp)
         RingGesture.ClickHold -> listOf(DOT, 26.dp)
+        RingGesture.Mote -> emptyList()
     }
 
 val DestinationItem.Installed.route: GestureDestination.AgentPlugin get() = GestureDestination.AgentPlugin(id)
@@ -293,6 +300,7 @@ internal fun ButtonSwitchboard(
     onSetCommand: (RingGesture, String) -> Unit,
     onOpenWebhookSettings: (RingGesture) -> Unit,
     onDisableWebhook: (RingGesture) -> Unit,
+    onFollowHoldForMote: () -> Unit = {},
     /** Null while the agents are still loading. */
     agentDestinations: List<DestinationItem>? = emptyList(),
     onConnectAgentPlugin: (IntegrationProvider) -> Unit = {},
@@ -308,7 +316,8 @@ internal fun ButtonSwitchboard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         RingGesture.entries.forEach { gesture ->
-            val destination = routes[gesture] ?: GestureDestination.Nothing
+            val followsHold = gesture.followsHold(routes)
+            val destination = routes[if (followsHold) RingGesture.Hold else gesture] ?: GestureDestination.Nothing
             val inert = !musicEnabled && destination is GestureDestination.Music &&
                 destination != GestureDestination.Webhook &&
                 destination != GestureDestination.AgentCommand
@@ -318,12 +327,14 @@ internal fun ButtonSwitchboard(
                     destination = destination,
                     agentTitles = agentTitles,
                     command = commands[gesture].orEmpty(),
+                    followsHold = followsHold,
                     onEdit = { sheetGesture = gesture },
                     onConfigure = agentDestinations?.configurableAgentFor(destination)?.let { plugin ->
                         { onConfigureAgentPlugin(plugin.provider) }
                     },
                 )
                 if (gesture.kind == GestureKind.Recording &&
+                    !followsHold &&
                     destination != GestureDestination.WebhookOnly &&
                     destination != GestureDestination.Nothing &&
                     webhookCopies(gesture)
@@ -338,6 +349,15 @@ internal fun ButtonSwitchboard(
         GestureDestinationSheet(
             gesture = gesture,
             current = routes[gesture] ?: GestureDestination.Nothing,
+            followsHold = gesture.followsHold(routes),
+            onFollowHold = if (gesture == RingGesture.Mote) {
+                {
+                    onFollowHoldForMote()
+                    sheetGesture = null
+                }
+            } else {
+                null
+            },
             agentDestinations = agentDestinations,
             musicControl = musicEnabled,
             command = commands[gesture].orEmpty(),
@@ -377,12 +397,17 @@ internal fun ButtonSwitchboard(
     }
 }
 
+/** Mote with no route of its own takes Hold & Talk's. */
+private fun RingGesture.followsHold(routes: Map<RingGesture, GestureDestination>): Boolean =
+    this == RingGesture.Mote && this !in routes
+
 @Composable
 private fun GestureRow(
     gesture: RingGesture,
     destination: GestureDestination,
     agentTitles: Map<String, String>?,
     command: String,
+    followsHold: Boolean,
     onEdit: () -> Unit,
     onConfigure: (() -> Unit)?,
 ) {
@@ -446,9 +471,13 @@ private fun GestureRow(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    command.trim().takeIf { destination == GestureDestination.AgentCommand && it.isNotEmpty() }
-                        ?.let { "“$it”" }
-                        ?: destination.localizedTileLabel(agentTitles),
+                    if (followsHold) {
+                        stringResource(Res.string.settings_gesture_follow_hold)
+                    } else {
+                        command.trim().takeIf { destination == GestureDestination.AgentCommand && it.isNotEmpty() }
+                            ?.let { "“$it”" }
+                            ?: destination.localizedTileLabel(agentTitles)
+                    },
                     fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -535,6 +564,9 @@ private fun WebhookCopyRow(onClick: () -> Unit) {
 private fun GestureDestinationSheet(
     gesture: RingGesture,
     current: GestureDestination,
+    followsHold: Boolean,
+    /** Offers "Same as Hold & Talk" when not null. */
+    onFollowHold: (() -> Unit)?,
     agentDestinations: List<DestinationItem>?,
     musicControl: Boolean,
     command: String,
@@ -580,12 +612,24 @@ private fun GestureDestinationSheet(
         Column(Modifier.verticalScroll(rememberScrollState())) {
             val agentTitles = agentDestinations.agentTitles()
             val missingAgent = missingAgentRoute(current, agentDestinations)
+            if (onFollowHold != null) {
+                SheetChoiceRow(
+                    icon = Icons.Default.Link,
+                    title = stringResource(Res.string.settings_gesture_follow_hold),
+                    subtitle = stringResource(Res.string.settings_gesture_sub_follow_hold),
+                    selected = followsHold,
+                    onClick = {
+                        commitCommand()
+                        onFollowHold()
+                    },
+                )
+            }
             destinationsFor(gesture.kind, musicControl).forEach { option ->
                 SheetChoiceRow(
                     icon = option.icon,
                     title = option.optionLabel(agentTitles),
                     subtitle = option.optionSub?.let { stringResource(it) },
-                    selected = option == current,
+                    selected = !followsHold && option == current,
                     onClick = {
                         commitCommand()
                         onSelect(option)
@@ -622,6 +666,7 @@ private fun GestureDestinationSheet(
                 )
             }
             if (gesture.kind == GestureKind.Recording &&
+                !followsHold &&
                 current != GestureDestination.WebhookOnly &&
                 current != GestureDestination.Nothing
             ) {
@@ -639,7 +684,7 @@ private fun GestureDestinationSheet(
                 }
             }
             if (current == GestureDestination.Webhook ||
-                (gesture.kind == GestureKind.Recording &&
+                (gesture.kind == GestureKind.Recording && !followsHold &&
                     (current == GestureDestination.WebhookOnly || webhookCopyOn))
             ) {
                 WebhookSheetRow(

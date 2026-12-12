@@ -11,13 +11,19 @@ enum class RingGesture(val sequence: List<ButtonPress>, val kind: GestureKind) {
     DoubleClick(listOf(ButtonPress.Short, ButtonPress.Short), GestureKind.Music),
     TripleClick(listOf(ButtonPress.Short, ButtonPress.Short, ButtonPress.Short), GestureKind.Music),
     Hold(listOf(ButtonPress.Long), GestureKind.Recording),
-    ClickHold(listOf(ButtonPress.Short, ButtonPress.Long), GestureKind.Recording);
+    ClickHold(listOf(ButtonPress.Short, ButtonPress.Long), GestureKind.Recording),
+    /** Not a ring gesture: memos from a Mote, routed and webhooked like one. Takes [Hold]'s route
+     *  until it has its own ([GestureRoutingPreferences.moteRouteSource]). No press sequence maps to it. */
+    Mote(emptyList(), GestureKind.Recording);
 
     val isClick: Boolean get() = kind == GestureKind.Music
 
     companion object {
         fun forSequence(sequence: List<ButtonPress>): RingGesture? =
-            entries.firstOrNull { it.sequence == sequence }
+            entries.firstOrNull { it != Mote && it.sequence == sequence }
+
+        /** A Mote memo's recording task stores this in place of a button sequence. */
+        const val MOTE_SOURCE_TAG = "mote"
 
         /** Presses in quick succession arrive as one sequence (e.g. "long short long"); the
          *  recording is the hold that ended it. */

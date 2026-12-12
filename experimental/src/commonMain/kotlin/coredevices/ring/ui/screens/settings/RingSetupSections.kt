@@ -50,6 +50,7 @@ fun RingButtonSection(coreNav: CoreNav, viewModel: RingButtonViewModel = koinVie
         onSetCommand = viewModel::setGestureCommand,
         onOpenWebhookSettings = { webhookViewModel.openDialog(it) },
         onDisableWebhook = viewModel::disableWebhook,
+        onFollowHoldForMote = viewModel::followHoldForMote,
         agentDestinations = agentDestinations,
         onConnectAgentPlugin = { provider ->
             if (provider is PblPluginIntegrationProvider) configurePlugin(provider.pluginUuid, provider.title)

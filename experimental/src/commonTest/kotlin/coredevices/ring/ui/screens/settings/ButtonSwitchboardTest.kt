@@ -130,7 +130,7 @@ class ButtonSwitchboardTest {
     @Test
     fun rowOrderAndGlyphsMatchThePressPatterns() {
         assertEquals(
-            listOf("Click", "Double click", "Triple click", "Hold & Talk", "Double click & hold"),
+            listOf("Click", "Double click", "Triple click", "Hold & Talk", "Double click & hold", "Mote"),
             RingGesture.entries.map { it.gestureLabel },
         )
         assertEquals(
