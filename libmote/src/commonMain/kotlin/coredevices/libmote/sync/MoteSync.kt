@@ -281,6 +281,14 @@ class MoteSync(
                 }
             }
             log("done: $synced memo(s) synced")
+            // The count read before the last memo still includes it: refresh what the app shows as waiting.
+            try {
+                readStatus()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.w(e) { "final Status read failed" }
+            }
             return synced
         }
 

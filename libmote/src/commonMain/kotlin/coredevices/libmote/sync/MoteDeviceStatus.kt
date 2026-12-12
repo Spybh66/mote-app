@@ -34,6 +34,16 @@ data class MoteDeviceStatus(
     val asOf: Instant get() = Instant.fromEpochMilliseconds(asOfMs)
     val lastSync: Instant? get() = lastSyncMs?.let { Instant.fromEpochMilliseconds(it) }
 
+    /**
+     * Battery percentage: the device's own if it has a fuel gauge, else an estimate from the cell voltage (single-cell
+     * LiPo at rest), null while charging (the voltage then reads high) or when unknown.
+     */
+    val batteryPctOrEstimate: Int?
+        get() = batteryPct ?: batteryMv?.takeUnless { charging }?.let { estimateLipoPct(it) }
+
+    /** True when [batteryPctOrEstimate] is an estimate from the voltage rather than the device's own figure. */
+    val batteryPctEstimated: Boolean get() = batteryPct == null
+
     val flashUsedBytes: Long?
         get() = if (flashTotalBytes != null && flashFreeBytes != null) flashTotalBytes - flashFreeBytes else null
 
@@ -90,3 +100,26 @@ class MoteDeviceStatusStore(private val settings: Settings) {
         const val KEY = "mote_device_status"
     }
 }
+
+/**
+ * Rough charge of a single-cell LiPo at rest from its voltage in mV, by linear interpolation on a typical discharge
+ * curve. Good to ±10–15 %; under load (recording) it reads low. Only for a device without a fuel gauge.
+ */
+internal fun estimateLipoPct(mv: Int): Int {
+    val curve = LIPO_CURVE
+    if (mv >= curve.first().first) return 100
+    if (mv <= curve.last().first) return 0
+    for (i in 1 until curve.size) {
+        val (hiMv, hiPct) = curve[i - 1]
+        val (loMv, loPct) = curve[i]
+        if (mv >= loMv) return loPct + (hiPct - loPct) * (mv - loMv) / (hiMv - loMv)
+    }
+    return 0
+}
+
+/** (mV, %), falling. A typical single-cell LiPo resting-voltage curve, not measured on the Mote's cell. */
+private val LIPO_CURVE = listOf(
+    4200 to 100, 4100 to 90, 4000 to 78, 3900 to 65, 3800 to 50, 3750 to 40,
+    3700 to 28, 3650 to 18, 3600 to 10, 3500 to 4, 3300 to 0,
+)
+

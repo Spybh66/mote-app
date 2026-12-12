@@ -49,4 +49,19 @@ class MoteDeviceStatusTest {
         assertEquals("Mote-B", reloaded.status.value?.device)
         assertNull(reloaded.status.value?.rssi)
     }
+
+    @Test
+    fun batteryPercentIsEstimatedFromVoltageWithoutAFuelGauge() {
+        assertEquals(100, estimateLipoPct(4250))
+        assertEquals(65, estimateLipoPct(3900))
+        assertEquals(57, estimateLipoPct(3850))
+        assertEquals(0, estimateLipoPct(3200))
+        val s = MoteDeviceStatus("Mote", 0, batteryMv = 3800)
+        assertEquals(50, s.batteryPctOrEstimate)
+        assertEquals(true, s.batteryPctEstimated)
+        assertNull(s.copy(charging = true).batteryPctOrEstimate)
+        val gauged = s.copy(batteryPct = 42)
+        assertEquals(42, gauged.batteryPctOrEstimate)
+        assertEquals(false, gauged.batteryPctEstimated)
+    }
 }
