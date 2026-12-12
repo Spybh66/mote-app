@@ -1,5 +1,11 @@
 package coredevices.libmote.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +50,7 @@ import org.koin.compose.koinInject
 
 // Bring-up screen: user-visible text is English only until the feature settles.
 @Composable
-fun MoteScreen(onBack: () -> Unit) {
+fun MoteScreen(onBack: () -> Unit, onOpenRecording: (recordingId: Long) -> Unit = {}) {
     val sync: MoteSync = koinInject()
     val store: MoteMemoStore = koinInject()
     val autoSync: MoteAutoSync = koinInject()
@@ -52,6 +58,10 @@ fun MoteScreen(onBack: () -> Unit) {
     val state by sync.state.collectAsState()
     val log by sync.log.collectAsState()
     val memos by store.memos.collectAsState()
+    val memoServices: MoteMemoServices = koinInject()
+    val playback by memoServices.playback.collectAsState()
+    val transcripts by remember(memoServices) { memoServices.transcripts() }.collectAsState(emptyMap())
+    DisposableEffect(memoServices) { onDispose { memoServices.stopPlayback() } }
     LaunchedEffect(Unit) { store.refresh() }
 
     Scaffold(
@@ -91,7 +101,16 @@ fun MoteScreen(onBack: () -> Unit) {
             if (memos.isEmpty()) {
                 item { Text("None yet. Wake the Mote (move it), then tap Sync now.", style = MaterialTheme.typography.bodyMedium) }
             }
-            items(memos, key = { it.name }) { MemoRow(it) }
+            items(memos, key = { it.name }) { memo ->
+                MemoRow(
+                    memo = memo,
+                    playing = playback?.takeIf { it.memoName == memo.name },
+                    transcript = transcripts[memo.name] ?: MemoTranscript.NotSent,
+                    onPlay = { memoServices.play(memo) },
+                    onStop = { memoServices.stopPlayback() },
+                    onOpen = onOpenRecording,
+                )
+            }
             item { HorizontalDivider() }
             item { Text("Log", style = MaterialTheme.typography.titleSmall) }
             items(log.asReversed()) { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -118,18 +137,62 @@ private fun SyncStateView(state: MoteSyncState) {
 }
 
 @Composable
-private fun MemoRow(memo: StoredMemo) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        val start = memo.start?.toLocalDateTime(TimeZone.currentSystemDefault())?.format(memoTimeFormat)
-        Text(
-            (start ?: "time unknown") + if (memo.meta.startApproximate) " (approx.)" else "",
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Text(
-            "${memo.meta.device} #${memo.meta.memoId} · ${memo.codec} · ${memo.duration.inWholeSeconds} s · ${memo.sizeBytes / 1024} KB",
-            style = MaterialTheme.typography.bodySmall,
-        )
+private fun MemoRow(
+    memo: StoredMemo,
+    playing: MemoPlayback?,
+    transcript: MemoTranscript,
+    onPlay: () -> Unit,
+    onStop: () -> Unit,
+    onOpen: (Long) -> Unit,
+) {
+    val openId = transcript.openableRecordingId
+    Row(
+        Modifier.fillMaxWidth()
+            .then(if (openId != null) Modifier.clickable { onOpen(openId) } else Modifier)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        IconButton(onClick = if (playing != null) onStop else onPlay) {
+            Icon(
+                if (playing != null) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                contentDescription = if (playing != null) "Stop" else "Play",
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            val start = memo.start?.toLocalDateTime(TimeZone.currentSystemDefault())?.format(memoTimeFormat)
+            Text(
+                (start ?: "time unknown") + if (memo.meta.startApproximate) " (approx.)" else "",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                "${memo.meta.device} #${memo.meta.memoId} · ${memo.codec} · ${memo.duration.inWholeSeconds} s · ${memo.sizeBytes / 1024} KB",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (playing != null) {
+                LinearProgressIndicator(progress = { playing.progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+            }
+            TranscriptView(transcript)
+        }
     }
+}
+
+@Composable
+private fun TranscriptView(transcript: MemoTranscript) {
+    val (text, color) = when (transcript) {
+        MemoTranscript.NotSent -> "Waiting to be sent for transcription" to MaterialTheme.colorScheme.onSurfaceVariant
+        MemoTranscript.Queued -> "Queued for transcription" to MaterialTheme.colorScheme.onSurfaceVariant
+        is MemoTranscript.Transcribing -> "Transcribing…" to MaterialTheme.colorScheme.onSurfaceVariant
+        is MemoTranscript.Done -> transcript.text.ifBlank { "(no speech)" } to MaterialTheme.colorScheme.onSurface
+        is MemoTranscript.Failed -> "Transcription failed: ${transcript.message}" to MaterialTheme.colorScheme.error
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = color,
+        maxLines = 4,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 2.dp),
+    )
 }
 
 private val memoTimeFormat = LocalDateTime.Format {

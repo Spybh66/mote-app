@@ -57,7 +57,7 @@ class MoteTranscription(
             store.markIngested(memo)
             return
         }
-        val fileId = "mote-${memo.name}"
+        val fileId = fileIdFor(memo)
         val bytes = ByteArray(pcm.size * 2)
         for (i in pcm.indices) {
             val v = pcm[i].toInt()
@@ -79,5 +79,12 @@ class MoteTranscription(
                 logger.w(e) { "backup of $fileId failed" }
             }
         }
+    }
+
+    companion object {
+        const val FILE_PREFIX: String = "mote-"
+
+        /** Recording file id a memo is stored under in the app's recording storage. */
+        fun fileIdFor(memo: StoredMemo): String = FILE_PREFIX + memo.name
     }
 }

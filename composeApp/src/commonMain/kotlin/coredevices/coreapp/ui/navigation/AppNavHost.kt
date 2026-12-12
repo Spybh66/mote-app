@@ -32,6 +32,7 @@ import coredevices.pebble.PebbleDeepLinkHandler
 import coredevices.pebble.ui.PebbleRoutes
 import coredevices.pebble.ui.addPebbleRoutes
 import coredevices.pebble.ui.toNavBarRoute
+import coredevices.ring.ui.navigation.RingRoutes
 import coredevices.ring.ui.navigation.addRingRoutes
 import coredevices.ring.ui.screens.IndexScreen
 import coredevices.ring.ui.theme.IndexThemeHost
@@ -144,7 +145,10 @@ fun AppNavHost(navController: NavHostController, startDestination: Any) {
             SpeechModelDownloadDialog(onDismiss = { coreNav.goBack() })
         }
         composable<CommonRoutes.MoteRoute> {
-            MoteScreen(onBack = { coreNav.goBack() })
+            MoteScreen(
+                onBack = { coreNav.goBack() },
+                onOpenRecording = { coreNav.navigateTo(RingRoutes.RecordingDetails(it)) },
+            )
         }
         if (CommonBuildKonfig.QA) {
             composable<CommonRoutes.BugReport>(

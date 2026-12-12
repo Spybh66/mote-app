@@ -74,6 +74,10 @@ interface RecordingEntryDao {
     @Query("SELECT * FROM RecordingEntryEntity WHERE id = :id")
     suspend fun getById(id: Long): RecordingEntryEntity?
 
+    /** Entries whose audio file name starts with [prefix] (e.g. "mote-" for memos synced from a Mote). */
+    @Query("SELECT * FROM RecordingEntryEntity WHERE fileName LIKE :prefix || '%' ORDER BY timestamp ASC")
+    fun observeByFileNamePrefix(prefix: String): Flow<List<RecordingEntryEntity>>
+
     @Query("DELETE FROM RecordingEntryEntity WHERE recordingId = :recordingId")
     suspend fun deleteAllForRecording(recordingId: Long)
 
