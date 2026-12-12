@@ -60,6 +60,7 @@ sealed interface MoteSyncState {
 class MoteSync(
     private val store: MoteMemoStore,
     private val statusStore: MoteDeviceStatusStore,
+    private val pairing: MotePairing,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
 ) {
     private val logger = Logger.withTag("MoteSync")
@@ -96,14 +97,18 @@ class MoteSync(
 
     @OptIn(ObsoleteKableApi::class)
     private suspend fun runOnce() {
+        val paired = pairing.paired.value
+            ?: throw MoteProtocolException("no Mote paired: pair yours on the Mote screen first")
         _state.value = MoteSyncState.Scanning
-        log("scanning for a Mote…")
+        log("scanning for ${paired.name}…")
         val adv = try {
             withTimeout(SCAN_TIMEOUT) {
-                Scanner { filters { match { services = listOf(MoteUuids.SERVICE) } } }.advertisements.first()
+                // Only this phone's Mote: a sync deletes memos from the device it talks to.
+                Scanner { filters { match { services = listOf(MoteUuids.SERVICE) } } }.advertisements
+                    .first { it.identifier.toString() == paired.identifier }
             }
         } catch (e: TimeoutCancellationException) {
-            throw MoteProtocolException("no Mote found in ${SCAN_TIMEOUT.inWholeSeconds} s (is it awake?)")
+            throw MoteProtocolException("${paired.name} not found in ${SCAN_TIMEOUT.inWholeSeconds} s (is it awake?)")
         }
         val name = adv.name ?: adv.identifier.toString()
         log("found $name (RSSI ${adv.rssi} dBm)")
