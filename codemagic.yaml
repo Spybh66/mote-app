@@ -1,0 +1,59 @@
+# Codemagic (codemagic.io): the same unsigned-IPA build as .github/workflows/mote-ios.yml, on Codemagic's own Apple
+# Silicon Macs, for when GitHub's free macOS runners are out of capacity. Started by hand from the Codemagic UI
+# (no automatic triggers, so it never spends free build minutes on its own). Output: Mote-unsigned.ipa for Sideloadly.
+workflows:
+  mote-ios-ipa:
+    name: Mote iOS (unsigned IPA)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: 26.2
+      java: 17
+      cocoapods: default
+    cache:
+      cache_paths:
+        - ~/.gradle/caches
+        - ~/.gradle/wrapper
+        - ~/.konan
+    scripts:
+      - name: Submodules and tags
+        script: |
+          git submodule update --init --recursive
+          # versionName comes from the latest git tag
+          git fetch --tags --unshallow || git fetch --tags || true
+      - name: Dummy Firebase configs
+        script: |
+          mv androidApp/src/google-services-dummy.json androidApp/src/google-services.json
+          cp iosApp/iosApp/GoogleService-Info-dummy.plist iosApp/iosApp/GoogleService-Info.plist
+      - name: Strip entitlements a free Apple ID cannot sign
+        script: |
+          E=iosApp/iosApp/iosApp.entitlements
+          for k in aps-environment com.apple.developer.applesignin com.apple.developer.associated-domains com.apple.developer.healthkit; do
+            /usr/libexec/PlistBuddy -c "Delete :$k" "$E" || true
+          done
+          cat "$E"
+      - name: CocoaPods
+        script: ./gradlew podInstall
+      - name: Build app (unsigned, Debug)
+        script: |
+          mkdir -p build
+          xcodebuild build \
+            -workspace iosApp/iosApp.xcworkspace \
+            -scheme iosApp \
+            -configuration Debug \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            > build/xcodebuild.log 2>&1 || true
+          grep -E "error:|warning: .*(Mote|composeApp)|BUILD (SUCCEEDED|FAILED)|\*\*" build/xcodebuild.log || true
+          test -d build/dd/Build/Products/Debug-iphoneos/*.app
+      - name: Package IPA
+        script: |
+          mkdir -p build/ipa/Payload
+          cp -R build/dd/Build/Products/Debug-iphoneos/*.app build/ipa/Payload/
+          cd build/ipa && zip -qry ../Mote-unsigned.ipa Payload
+          ls -lh ../Mote-unsigned.ipa
+    artifacts:
+      - build/Mote-unsigned.ipa
+      - build/xcodebuild.log

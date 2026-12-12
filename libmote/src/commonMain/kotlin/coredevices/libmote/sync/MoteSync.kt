@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -47,6 +48,8 @@ import kotlin.time.Duration.Companion.seconds
 sealed interface MoteSyncState {
     data object Idle : MoteSyncState
     data object Scanning : MoteSyncState
+    /** Waiting, with no time limit, for the paired Mote to come in range (a pending connection; iOS auto-sync). */
+    data class Waiting(val device: String) : MoteSyncState
     data class Connecting(val device: String) : MoteSyncState
     data class Syncing(val device: String, val memoId: Long, val done: Int, val total: Int, val fraction: Float) : MoteSyncState
     data class Finished(val device: String, val synced: Int) : MoteSyncState
@@ -70,6 +73,8 @@ class MoteSync(
     val log: StateFlow<List<String>> = _log.asStateFlow()
     val deviceStatus: StateFlow<MoteDeviceStatus?> = statusStore.status
     private var job: Job? = null
+    /** True while [job] is a pending connection that hasn't connected yet: a manual sync may replace it. */
+    private var waiting = false
 
     private fun log(line: String) {
         logger.i { line }
@@ -77,7 +82,61 @@ class MoteSync(
     }
 
     fun syncNow() {
+        val current = job
+        if (current?.isActive == true && waiting) {
+            // Replace auto-sync's pending connection with a scan now; auto-sync re-arms after this pass.
+            scope.launch {
+                current.cancelAndJoin()
+                start { runOnce() }
+            }
+            return
+        }
         start { runOnce() }
+    }
+
+    /**
+     * Where the platform can (iOS), connects to the paired Mote whenever it next comes in range, with no time limit, then
+     * syncs. CoreBluetooth keeps a pending connection alive while the app is suspended and wakes (or, with state
+     * restoration, relaunches) the app when it completes, which a scan restarted on a timer cannot do: iOS runs no
+     * timers in a suspended app and reports an advertising device only once per scan. [runConnected] wraps the part
+     * after connecting, e.g. in an iOS background task. Returns null where there is no such connection (Android).
+     */
+    fun syncWhenInRange(runConnected: suspend (suspend () -> Unit) -> Unit = { it() }): Job? {
+        val paired = pairing.paired.value ?: return null
+        job?.takeIf { it.isActive }?.let { return it }
+        val peripheral = moteKnownPeripheral(paired.identifier) ?: return null
+        return start { waitAndSync(peripheral, paired.name, runConnected) }
+    }
+
+    private suspend fun waitAndSync(
+        peripheral: Peripheral,
+        name: String,
+        runConnected: suspend (suspend () -> Unit) -> Unit,
+    ) {
+        _state.value = MoteSyncState.Waiting(name)
+        waiting = true
+        try {
+            peripheral.connect()
+            waiting = false
+            runConnected {
+                val at = Clock.System.now().toEpochMilliseconds()
+                statusStore.update(name, at) { it.copy(asOfMs = at) }
+                log("$name in range, connected")
+                sync(KableMoteLink(peripheral), name)
+            }
+        } finally {
+            waiting = false
+            disconnectAndClose(peripheral)
+        }
+    }
+
+    private suspend fun disconnectAndClose(peripheral: Peripheral) = withContext(NonCancellable) {
+        try {
+            withTimeout(5.seconds) { peripheral.disconnect() }
+        } catch (e: Exception) {
+            logger.w(e) { "disconnect" }
+        }
+        peripheral.close()
     }
 
     /** Runs [pass] unless a pass is already running. */
@@ -132,14 +191,7 @@ class MoteSync(
             log("connected")
             sync(KableMoteLink(peripheral), name)
         } finally {
-            withContext(NonCancellable) {
-                try {
-                    withTimeout(5.seconds) { peripheral.disconnect() }
-                } catch (e: Exception) {
-                    logger.w(e) { "disconnect" }
-                }
-                peripheral.close()
-            }
+            disconnectAndClose(peripheral)
             log("disconnected")
         }
     }
@@ -422,3 +474,6 @@ class MoteSync(
         private const val LOG_LINES = 50
     }
 }
+
+/** A Kable peripheral for a Mote CoreBluetooth already knows (iOS), or null where that isn't how sync waits. */
+internal expect fun moteKnownPeripheral(identifier: String): Peripheral?
