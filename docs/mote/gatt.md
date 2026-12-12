@@ -1,7 +1,7 @@
-# Mote Memo Sync — GATT service spec (DRAFT v0.4, 2026-12-12)
+# Mote Memo Sync — GATT service spec (DRAFT v0.5, 2026-12-12)
 
 Status: **draft**; v0.2 folds in the firmware session's review and the owner's decisions; v0.3 adds the boot
-counter (Q6); v0.4 matches the first firmware implementation (Mote `xiao/bring-up`, board 1). All 2026-12-12. Lives in the app
+counter (Q6); v0.4 matches the first firmware implementation (Mote `xiao/bring-up`, board 1); v0.5 adds the implemented sync window. All 2026-12-12. Lives in the app
 fork at `docs/mote/gatt.md`.
 Firmware side: nRF52840 (XIAO bring-up, NCS v3.4.3 / Zephyr 4.4) now, the custom board later.
 App side: fork of `coredevices/mobileapp` (Kotlin Multiplatform, BLE through Kable).
@@ -59,14 +59,27 @@ app's existing recording pipeline.
 The device sleeps in System OFF with BLE off and wakes on motion or the button (a wake is a reset), so it can only
 sync while awake:
 
-- After each recording, and after any wake while memos are pending, the device stays in System ON and advertises for
-  a **sync window** of N minutes (proposed 2 min, configurable).
-- It goes back to System OFF when the window ends with no connection, or when the phone disconnects and nothing is
-  left to sync.
-- Battery cost for R7: advertising at 100–200 ms intervals costs tens of µA while the window is open. Count it in the
+As implemented (firmware, board 1):
+
+| Event | Device stays awake for |
+|---|---|
+| Boot (every wake) with memos waiting | sync window, **120 s** |
+| Boot with no memos | idle, **30 s** |
+| A recording ends | the sync window again (120 s from then) |
+| Phone disconnects and no memos are left | **5 s**, then sleeps |
+
+- Recording, a running FETCH, or any connected phone holds the device awake past the deadline.
+- At the deadline it enters System OFF (BLE off; the next wake is a reset, `boot_count` goes up). If it is moving at
+  that moment it retries 10 s later.
+- Advertising interval 100–150 ms.
+- Bring-up only: in the default `auto` mode the device never sleeps while USB power is present.
+- Battery cost for R7: advertising at 100–150 ms intervals costs tens of µA while the window is open. Count it in the
   daily budget (15 min recording + ~5 min sync).
 - The phone must therefore scan continuously in the background (as the app already does for Index 01) and connect as
   soon as it sees the device.
+- The phone keeps the link only while it has work: once LIST comes back empty (after the last DELETE) it disconnects
+  promptly so the device can sleep 5 s later. It must expect the device to disappear when the window ends, mid-scan
+  or between commands, and treat that as normal (resume next time; a half-fetched memo is still on the device).
 
 ## 3. Service and characteristics
 
@@ -195,7 +208,8 @@ Notified when a memo finishes (so a connected phone syncs it at once), on record
    `boot_count` (same boot), the start is `now − (uptime_ms − start_uptime_ms)` from the Status read, exact to the
    BLE latency. If the boot differs (or the file is version 1), fall back to the sync time and mark the date
    approximate.
-5. Stay connected and wait for a Status notification, or disconnect so the device can go back to sleep.
+5. When LIST is empty, disconnect at once (§2.1). Don't hold the link open waiting for new memos: the device
+   advertises again after the next recording.
 
 ## 8. Firmware notes (Zephyr)
 
@@ -227,4 +241,8 @@ Bluetooth on Windows at MTU 247, 2M PHY, 15 ms interval: 320 KB in 6.5 s (~49 KB
 credits every 16 packets, dating by boot and uptime) is in the Mote repo,
 `firmware/xiao_bringup/dashboard/index.html`, section "BLE memo sync client".
 
-Not yet tested: an iPhone (MTU 185), FETCH resume, ABORT. Not yet implemented: the sync window and auto-sleep (§2.1).
+Sync window and auto-sleep (§2.1): implemented. Tested: stays awake while connected past the window, sleeps a few
+seconds after disconnect, wakes on motion with `boot_count` up by one. Not yet tested: the 5 s rule, the window after
+a recording, anything on battery.
+
+Not yet tested: an iPhone (MTU 185), FETCH resume, ABORT.
