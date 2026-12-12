@@ -59,6 +59,7 @@ sealed interface MoteSyncState {
  */
 class MoteSync(
     private val store: MoteMemoStore,
+    private val statusStore: MoteDeviceStatusStore,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
 ) {
     private val logger = Logger.withTag("MoteSync")
@@ -66,6 +67,7 @@ class MoteSync(
     val state: StateFlow<MoteSyncState> = _state.asStateFlow()
     private val _log = MutableStateFlow<List<String>>(emptyList())
     val log: StateFlow<List<String>> = _log.asStateFlow()
+    val deviceStatus: StateFlow<MoteDeviceStatus?> = statusStore.status
     private var job: Job? = null
 
     private fun log(line: String) {
@@ -105,12 +107,16 @@ class MoteSync(
         }
         val name = adv.name ?: adv.identifier.toString()
         log("found $name (RSSI ${adv.rssi} dBm)")
+        val seenAt = Clock.System.now().toEpochMilliseconds()
+        statusStore.update(name, seenAt) { it.copy(asOfMs = seenAt, rssi = adv.rssi) }
         _state.value = MoteSyncState.Connecting(name)
         val peripheral = Peripheral(adv) { forceCharacteristicEqualityByUuid = true }
         try {
             withTimeout(CONNECT_TIMEOUT) { peripheral.connect() }
             log("connected")
             val synced = Session(peripheral, name).run()
+            val syncedAt = Clock.System.now().toEpochMilliseconds()
+            statusStore.update(name, syncedAt) { it.copy(lastSyncMs = syncedAt) }
             _state.value = MoteSyncState.Finished(name, synced)
         } finally {
             withContext(NonCancellable) {
@@ -179,6 +185,9 @@ class MoteSync(
             command(MoteCommands.setTime(Clock.System.now().toEpochMilliseconds()))
             val info = MoteDeviceInfo.parse(command(MoteCommands.getInfo()).payload)
             log("fw ${info.fwVersionString}, ${info.memoCount} memos, ${info.maxDataPayload} B per packet")
+            val infoAt = Clock.System.now().toEpochMilliseconds()
+            statusStore.update(name, infoAt) { it.with(info, infoAt) }
+            readStatus()
             var synced = 0
             var rounds = 0
             while (rounds++ < MAX_ROUNDS) {
@@ -193,6 +202,13 @@ class MoteSync(
             return synced
         }
 
+        private suspend fun readStatus(): MoteStatus {
+            val st = MoteStatus.parse(p.read(status))
+            val at = Clock.System.now().toEpochMilliseconds()
+            statusStore.update(name, at) { it.with(st, at) }
+            return st
+        }
+
         private suspend fun listAll(): List<MemoListEntry> {
             val out = mutableListOf<MemoListEntry>()
             var after = 0L
@@ -205,7 +221,7 @@ class MoteSync(
         }
 
         private suspend fun syncMemo(e: MemoListEntry, index: Int, total: Int): Boolean {
-            val st = MoteStatus.parse(p.read(status))
+            val st = readStatus()
             val statusAt = Clock.System.now().toEpochMilliseconds()
             val file = fetch(e, index, total) ?: return false
             val h = e.header
