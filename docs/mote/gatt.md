@@ -1,6 +1,7 @@
-# Mote Memo Sync — GATT service spec (DRAFT v0.2, 2026-12-12)
+# Mote Memo Sync — GATT service spec (DRAFT v0.3, 2026-12-12)
 
-Status: **draft**; v0.2 folds in the firmware session's review and the owner's decisions (2026-12-12). Lives in the app
+Status: **draft**; v0.2 folds in the firmware session's review and the owner's decisions; v0.3 adds the boot
+counter (Q6). All 2026-12-12. Lives in the app
 fork at `docs/mote/gatt.md`.
 Firmware side: nRF52840 (XIAO bring-up, NCS v3.4.3 / Zephyr 4.4) now, the custom board later.
 App side: fork of `coredevices/mobileapp` (Kotlin Multiplatform, BLE through Kable).
@@ -13,14 +14,15 @@ delete it. The transfer does not know or care about the codec: it moves the `.mt
 One LittleFS file per memo, `/lfs/mNNNNN.mt`. **Memo id** = `NNNNN` (u32, 1..99999, increasing).
 
 Header, little-endian (matches `struct memo_hdr` in `firmware/xiao_bringup/src/main.c`, firmware commit 788be2d).
-Version 2 is 36 bytes; version 1 files (32 bytes, no `start_unix_s`) can still be on a device and must be read too.
+Version 2 is 40 bytes; version 1 files (32 bytes, no `start_unix_s` or `boot_count`) can still be on a device and must
+be read too.
 
 | Off | Type | Field | Notes |
 |---|---|---|---|
 | 0 | u32 | magic | `0x45544F4D` ("MOTE" in file order) |
 | 4 | u8 | version | 2 (1 = older 32-byte header) |
 | 5 | u8 | codec | 0 = PCM16 LE mono; 1 = Opus (16 kHz mono, 20 ms frames) |
-| 6 | u16 | hdr_size | 36. Readers skip `hdr_size` bytes, so the header can grow |
+| 6 | u16 | hdr_size | 40. Readers skip `hdr_size` bytes, so the header can grow |
 | 8 | u32 | rate | 16000 |
 | 12 | u32 | samples | 0 = cut short by power loss: derive from file size (PCM) or from the packet count (Opus, §1.1) |
 | 16 | u32 | dropped | samples lost to a full RAM ring |
@@ -28,6 +30,7 @@ Version 2 is 36 bytes; version 1 files (32 bytes, no `start_unix_s`) can still b
 | 24 | u32 | pre_skip | Opus: encoder lookahead, in samples at `rate`, to drop from the start of the decoder output. 0 for PCM |
 | 28 | u32 | bitrate | Opus: target bitrate in bit/s (16000). 0 for PCM |
 | 32 | u32 | start_unix_s | wall time at record start, UTC seconds; 0 = time unknown (§4, SET_TIME). Version 2 only |
+| 36 | u32 | boot_count | device boot number when recording started; counted up once per boot (kept in a small LittleFS file). Version 2 only |
 
 ### 1.1 Audio data
 
@@ -117,9 +120,9 @@ While recording, GET_INFO, LIST, SET_TIME and Status reads work; FETCH and DELET
 | 0x06 | DELETE | `u32 id` | — |
 | 0x07 | SET_TIME | `u64 unix_ms` | — |
 
-**LIST entry** (44 bytes): `u32 id, u32 file_size, 36 header bytes` (the file's header as on flash; a version 1
-file's 32-byte header is followed by 4 zero bytes). The device puts as many entries in one response as fit in
-`MTU − 3 − 5` bytes: 4 at MTU 185, 5 at MTU 247. The phone repeats `LIST(after_id = last id seen)` while `more = 1`.
+**LIST entry** (48 bytes): `u32 id, u32 file_size, 40 header bytes` (the file's header as on flash; a version 1
+file's 32-byte header is followed by 8 zero bytes). The device puts as many entries in one response as fit in
+`MTU − 3 − 5` bytes: 3 at MTU 185 (177 B), 4 at MTU 247 (236 B). The phone repeats `LIST(after_id = last id seen)` while `more = 1`.
 A memo being recorded is **not** listed.
 
 **FETCH**: `crc32` is CRC-32/ISO-HDLC (zlib `crc32`, poly 0x04C11DB7 reflected, init/xorout 0xFFFFFFFF) over the
@@ -169,7 +172,8 @@ Throughput guide: 178–240 B per packet, a few packets per connection event at 
 | 5 | u16 | memo_count (complete memos, not counting one being recorded) |
 | 7 | u32 | flash_free_bytes |
 | 11 | u32 | uptime_ms |
-| 15 | u8[5] | reserved |
+| 15 | u32 | boot_count (current boot) |
+| 19 | u8 | reserved |
 
 Notified when a memo finishes (so a connected phone syncs it at once), on recording start/stop, and on charger change.
 
@@ -180,10 +184,10 @@ Notified when a memo finishes (so a connected phone syncs it at once), on record
 2. `SET_TIME`, `GET_INFO`, read Status.
 3. `LIST` until `more = 0`. For each id not already synced: `FETCH(id, 0, 32)` → collect → verify CRC → save →
    decode → hand to the recording pipeline → `DELETE(id)`.
-4. Dating a memo: use `start_unix_s` when it is not 0. Otherwise, estimate `now − (uptime_ms − start_uptime_ms)`
-   from the Status read, which is only right if the device has not reset since the recording (true when the phone
-   connects inside the same sync window); if `start_uptime_ms > uptime_ms` the device has reset, so fall back to the
-   sync time and mark the date approximate. See open item Q6.
+4. Dating a memo: use `start_unix_s` when it is not 0. Otherwise, if the memo's `boot_count` equals Status
+   `boot_count` (same boot), the start is `now − (uptime_ms − start_uptime_ms)` from the Status read, exact to the
+   BLE latency. If the boot differs (or the file is version 1), fall back to the sync time and mark the date
+   approximate.
 5. Stay connected and wait for a Status notification, or disconnect so the device can go back to sleep.
 
 ## 8. Firmware notes (Zephyr)
@@ -204,10 +208,6 @@ Notified when a memo finishes (so a connected phone syncs it at once), on record
   required from the first release.
 - **Q4 Record vs sync** — resolved 2026-12-12: recording wins and aborts a running FETCH.
 - **Q5 Auto-delete** — resolved 2026-12-12: DELETE only after the CRC check and the phone has saved the file.
-
-## Open
-
-- **Q6 Dating memos recorded right after a wake.** Since every wake is a reset, most memos will have
-  `start_unix_s = 0`, and `start_uptime_ms` only helps if the phone connects before the next reset. A boot counter
-  (in the header and in Status) would let the phone tell for sure whether a memo is from the current boot. Proposal
-  for the firmware session; not part of the owner's decisions above.
+- **Q6 Dating memos recorded right after a wake** — resolved 2026-12-12: a boot counter, `boot_count`, in the header
+  (offset 36, header 40 bytes) and in Status (offset 15); LIST entries are 48 bytes. Also accepted: status code
+  `0x07 ABORTED_BY_RECORDING`.
