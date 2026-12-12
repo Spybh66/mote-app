@@ -35,6 +35,7 @@ internal class FakeMote(
     private val memos = mutableMapOf<Long, ByteArray>()
     private val cp = MutableSharedFlow<ByteArray>(extraBufferCapacity = BUFFER)
     private val data = MutableSharedFlow<ByteArray>(extraBufferCapacity = BUFFER)
+    private val status = MutableSharedFlow<ByteArray>(extraBufferCapacity = BUFFER)
     private val queue = Channel<ByteArray>(QUEUE_DEPTH)
     private val creditSignal = Channel<Unit>(Channel.CONFLATED)
     private var credits = 0
@@ -46,7 +47,15 @@ internal class FakeMote(
     /** Every Control Point write, in order. */
     val writes = mutableListOf<ByteArray>()
     val responses = mutableListOf<Response>()
+    /** Setting it sends a Status notification on a change, as the firmware does (unless [notifyStatus] is off). */
     var recording = false
+        set(value) {
+            val changed = field != value
+            field = value
+            if (changed && connected && notifyStatus) status.tryEmit(statusBytes())
+        }
+    /** Off: Status changes are only seen by reading it (a phone that missed the notification). */
+    var notifyStatus = true
     var wallTimeMs: Long? = null
 
     /** Offsets whose Data notification is lost, once each. */
@@ -120,6 +129,12 @@ internal class FakeMote(
 
     override suspend fun readStatus(): ByteArray {
         if (!connected) throw FakeLinkLostException()
+        return statusBytes()
+    }
+
+    override fun statusNotifications(): Flow<ByteArray> = status
+
+    private fun statusBytes(): ByteArray {
         val flags = if (recording) 1 else 0
         return byteArrayOf(1, flags.toByte()) + le16(3900) + byteArrayOf(0xFF.toByte()) + le16(memos.size) +
             le32(FLASH_FREE) + le32(uptimeMs) + le32(bootCount) + byteArrayOf(0)

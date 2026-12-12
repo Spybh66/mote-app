@@ -7,6 +7,7 @@ import coredevices.libmote.protocol.MoteStatusCode
 import coredevices.libmote.store.MoteMemoStore
 import coredevices.libmote.store.StoredMemo
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -22,6 +23,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class MoteSyncTest {
     private val dir = Path(SystemTemporaryDirectory, "mote-sync-test-${Random.nextLong().toULong()}")
@@ -138,8 +142,48 @@ class MoteSyncTest {
         assertSynced(mote, 1, file)
     }
 
+    /** Ends the fake's recording [after] it started (it starts mid-FETCH via `recordAfterPackets`). */
+    private fun TestScope.endRecordingAfter(mote: FakeMote, after: Duration) {
+        backgroundScope.launch {
+            while (!mote.recording) delay(100.milliseconds)
+            delay(after)
+            mote.recording = false
+        }
+    }
+
     @Test
-    fun recordingMidFetchKeepsTheMemoForTheNextPass() = runTest {
+    fun recordingMidFetchResumesFromTheLastGoodOffsetOnceItEnds() = runTest {
+        val mote = FakeMote(mtu = 247)
+        val first = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 7)
+        val second = FakeMote.memo(MoteCodec.OPUS, seed = 8)
+        mote.addMemo(1, first)
+        mote.addMemo(2, second)
+        mote.recordAfterPackets = 10
+        endRecordingAfter(mote, 20.seconds)
+
+        assertEquals(MoteSyncState.Finished(NAME, 2), harness(mote).pass())
+        assertTrue(FakeMote.Response(MoteOp.FETCH, MoteStatusCode.ABORTED_BY_RECORDING.code) in mote.responses)
+        assertEquals(listOf(0L, 10L * 240), mote.fetchOffsets(1))
+        assertSynced(mote, 1, first)
+        assertSynced(mote, 2, second)
+    }
+
+    @Test
+    fun recordingEndIsFoundByReadingStatusWhenNoNotificationArrives() = runTest {
+        val mote = FakeMote(mtu = 247)
+        val file = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 14)
+        mote.addMemo(1, file)
+        mote.notifyStatus = false
+        mote.recordAfterPackets = 10
+        endRecordingAfter(mote, 12.seconds)
+
+        assertEquals(MoteSyncState.Finished(NAME, 1), harness(mote).pass())
+        assertEquals(listOf(0L, 10L * 240), mote.fetchOffsets(1))
+        assertSynced(mote, 1, file)
+    }
+
+    @Test
+    fun recordingLongerThanTheWaitKeepsTheMemoForTheNextPass() = runTest {
         val mote = FakeMote()
         val first = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 7)
         val second = FakeMote.memo(MoteCodec.OPUS, seed = 8)
@@ -150,7 +194,6 @@ class MoteSyncTest {
 
         assertEquals(MoteSyncState.Finished(NAME, 0), h.pass())
         assertTrue(FakeMote.Response(MoteOp.FETCH, MoteStatusCode.ABORTED_BY_RECORDING.code) in mote.responses)
-        assertTrue(FakeMote.Response(MoteOp.FETCH, MoteStatusCode.BUSY.code) in mote.responses)
         assertFalse(MoteOp.DELETE in mote.ops())
         assertTrue(mote.hasMemo(1) && mote.hasMemo(2))
         assertTrue(store.memos.value.isEmpty())
@@ -213,20 +256,27 @@ class MoteSyncTest {
     }
 
     @Test
-    fun lostCreditsStallTheFetchUntilThePhoneGivesUp() = runTest {
+    fun lostCreditsAreToppedUpAndTheFetchCarriesOn() = runTest {
         val mote = FakeMote()
         val file = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 13)
         mote.addMemo(1, file)
-        // the device spends its first 32 credits and waits for more
+        // both CREDIT batches are lost: the device spends its first 32 credits and waits for more
         mote.creditsToLose = 2
-        val h = harness(mote)
+        assertEquals(MoteSyncState.Finished(NAME, 1), harness(mote).pass())
+        assertEquals(listOf(0L), mote.fetchOffsets(1))
+        assertSynced(mote, 1, file)
+    }
 
-        assertIs<MoteSyncState.Failed>(h.pass())
-        assertTrue(mote.hasMemo(1))
-        assertFalse(MoteOp.DELETE in mote.ops())
-
-        assertEquals(MoteSyncState.Finished(NAME, 1), h.pass())
-        assertEquals(listOf(0L, 0L), mote.fetchOffsets(1))
+    @Test
+    fun aStallThatCreditsDoNotFixIsAbortedAndResumedInTheSamePass() = runTest {
+        val mote = FakeMote(mtu = 247)
+        val file = FakeMote.memo(MoteCodec.PCM16, frames = 50, seed = 13)
+        mote.addMemo(1, file)
+        // the top-up is lost as well
+        mote.creditsToLose = 3
+        assertEquals(MoteSyncState.Finished(NAME, 1), harness(mote).pass())
+        assertTrue(FakeMote.Response(MoteOp.ABORT, MoteStatusCode.OK.code) in mote.responses)
+        assertEquals(listOf(0L, 32L * 240), mote.fetchOffsets(1))
         assertSynced(mote, 1, file)
     }
 
