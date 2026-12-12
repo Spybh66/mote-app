@@ -1,11 +1,9 @@
 package coredevices.libmote.sync
 
 import co.touchlab.kermit.Logger
-import com.juul.kable.DiscoveredCharacteristic
 import com.juul.kable.ObsoleteKableApi
 import com.juul.kable.Peripheral
 import com.juul.kable.Scanner
-import com.juul.kable.WriteType
 import coredevices.libmote.protocol.Crc32
 import coredevices.libmote.protocol.MemoListEntry
 import coredevices.libmote.protocol.MemoListPage
@@ -76,10 +74,15 @@ class MoteSync(
     }
 
     fun syncNow() {
-        if (job?.isActive == true) return
-        job = scope.launch {
+        start { runOnce() }
+    }
+
+    /** Runs [pass] unless a pass is already running. */
+    internal fun start(pass: suspend () -> Unit): Job {
+        job?.takeIf { it.isActive }?.let { return it }
+        return scope.launch {
             try {
-                runOnce()
+                pass()
             } catch (e: CancellationException) {
                 _state.value = MoteSyncState.Idle
                 throw e
@@ -87,7 +90,7 @@ class MoteSync(
                 log("sync failed: ${e.message}")
                 _state.value = MoteSyncState.Failed(e.message ?: e::class.simpleName ?: "error")
             }
-        }
+        }.also { job = it }
     }
 
     fun cancel() {
@@ -114,10 +117,7 @@ class MoteSync(
         try {
             withTimeout(CONNECT_TIMEOUT) { peripheral.connect() }
             log("connected")
-            val synced = Session(peripheral, name).run()
-            val syncedAt = Clock.System.now().toEpochMilliseconds()
-            statusStore.update(name, syncedAt) { it.copy(lastSyncMs = syncedAt) }
-            _state.value = MoteSyncState.Finished(name, synced)
+            sync(KableMoteLink(peripheral), name)
         } finally {
             withContext(NonCancellable) {
                 try {
@@ -131,25 +131,23 @@ class MoteSync(
         }
     }
 
-    private inner class Session(private val p: Peripheral, private val name: String) {
+    /** The sync protocol over a connected [link]. */
+    internal suspend fun sync(link: MoteLink, name: String) {
+        val synced = Session(link, name).run()
+        val syncedAt = Clock.System.now().toEpochMilliseconds()
+        statusStore.update(name, syncedAt) { it.copy(lastSyncMs = syncedAt) }
+        _state.value = MoteSyncState.Finished(name, synced)
+    }
+
+    private inner class Session(private val link: MoteLink, private val name: String) {
         private val responses = Channel<ByteArray>(Channel.UNLIMITED)
         private val data = Channel<ByteArray>(Channel.UNLIMITED)
-        private lateinit var cp: DiscoveredCharacteristic
-        private lateinit var status: DiscoveredCharacteristic
-
-        private fun characteristic(uuid: kotlin.uuid.Uuid): DiscoveredCharacteristic =
-            p.services.value?.firstOrNull { it.serviceUuid == MoteUuids.SERVICE }
-                ?.characteristics?.firstOrNull { it.characteristicUuid == uuid }
-                ?: throw MoteProtocolException("device has no characteristic $uuid")
 
         suspend fun run(): Int = coroutineScope {
-            cp = characteristic(MoteUuids.CONTROL_POINT)
-            status = characteristic(MoteUuids.STATUS)
-            val dataChar = characteristic(MoteUuids.DATA)
             val cpReady = CompletableDeferred<Unit>()
             val dataReady = CompletableDeferred<Unit>()
-            launch { p.observe(cp) { cpReady.complete(Unit) }.collect { responses.send(it) } }
-            launch { p.observe(dataChar) { dataReady.complete(Unit) }.collect { data.send(it) } }
+            launch { link.controlPointIndications { cpReady.complete(Unit) }.collect { responses.send(it) } }
+            launch { link.dataNotifications { dataReady.complete(Unit) }.collect { data.send(it) } }
             withTimeout(10.seconds) {
                 cpReady.await()
                 dataReady.await()
@@ -163,7 +161,7 @@ class MoteSync(
 
         private suspend fun command(bytes: ByteArray): MoteResponse {
             val op = bytes[0].toInt() and 0xFF
-            p.write(cp, bytes, WriteType.WithResponse)
+            link.writeControlPoint(bytes, withResponse = true)
             val r = withTimeout(COMMAND_TIMEOUT) {
                 var found: MoteResponse? = null
                 while (found == null) {
@@ -203,7 +201,7 @@ class MoteSync(
         }
 
         private suspend fun readStatus(): MoteStatus {
-            val st = MoteStatus.parse(p.read(status))
+            val st = MoteStatus.parse(link.readStatus())
             val at = Clock.System.now().toEpochMilliseconds()
             statusStore.update(name, at) { it.with(st, at) }
             return st
@@ -310,7 +308,7 @@ class MoteSync(
                 if (event.second) {
                     if (!take(event.first)) return StreamResult.Gap(pos)
                     packets++
-                    if (packets % CREDIT_BATCH == 0) p.write(cp, MoteCommands.credit(CREDIT_BATCH), WriteType.WithoutResponse)
+                    if (packets % CREDIT_BATCH == 0) link.writeControlPoint(MoteCommands.credit(CREDIT_BATCH), withResponse = false)
                     if (packets % 32 == 0) {
                         _state.value = MoteSyncState.Syncing(name, e.id, index, total, pos.toFloat() / buf.size)
                     }
