@@ -36,7 +36,10 @@ class MoteTranscription(
     private val failed = mutableSetOf<String>()
 
     fun start() {
-        store.memos.onEach { ingestPending() }.launchIn(scope)
+        store.memos.onEach {
+            if (it.isNotEmpty()) showIndexTab()
+            ingestPending()
+        }.launchIn(scope)
         scope.launch { store.refresh() }
     }
 
@@ -78,15 +81,20 @@ class MoteTranscription(
         )
         store.markIngested(memo)
         logger.i { "memo ${memo.name}: ${pcm.size} samples queued for transcription" }
-        // Transcripts show on the Index tab, which is hidden until Index is enabled.
-        val config = coreConfigHolder.config.value
-        if (!config.enableIndex) coreConfigHolder.update(config.copy(enableIndex = true))
         scope.launch {
             try {
                 recordingStorage.persistRecording(fileId)
             } catch (e: Exception) {
                 logger.w(e) { "backup of $fileId failed" }
             }
+        }
+    }
+
+    /** Transcripts show on the Index tab, which is hidden until Index is enabled. */
+    private fun showIndexTab() {
+        val config = coreConfigHolder.config.value
+        if (!config.enableIndex || !config.startOnIndexTab) {
+            coreConfigHolder.update(config.copy(enableIndex = true, startOnIndexTab = true))
         }
     }
 
