@@ -1,6 +1,7 @@
 package coredevices.coreapp
 
 import coredevices.libmote.di.libMoteModule
+import coredevices.coreapp.mote.MoteNotifications
 import coredevices.libmote.sync.MoteAutoSync
 import co.touchlab.crashkios.crashlytics.enableCrashlytics
 import co.touchlab.crashkios.crashlytics.setCrashlyticsUnhandledExceptionHook
@@ -96,6 +97,7 @@ object IOSDelegate : KoinComponent {
     private val coreConfigHolder: CoreConfigHolder by inject()
     private val experimentalDevices: ExperimentalDevices by inject()
     private val moteAutoSync: MoteAutoSync by inject()
+    private val moteNotifications: MoteNotifications by inject()
     private val oAuthRedirectHandler: OAuthRedirectHandler by inject()
     private var exitReporter: MetricKitExitReporter? = null
     private val bgTaskScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -299,6 +301,7 @@ object IOSDelegate : KoinComponent {
         }
         commonAppDelegate.init()
         moteAutoSync.start()
+        moteNotifications.start()
         // Backup for when BgRefresh isn't firing for whatever reason
         bgTaskScope.launch {
             while (true) {

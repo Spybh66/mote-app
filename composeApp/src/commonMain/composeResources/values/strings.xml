@@ -244,4 +244,11 @@
     <string name="setup_stt_local_only_sub">Complete privacy, 400MB download</string>
     <string name="setup_supported_languages">Supported languages</string>
     <string name="sign_in_needs_restart">Sign in needs an app restart. Close and reopen the app, then try again.</string>
+    <plurals name="mote_notification_synced">
+        <item quantity="one">%1$d memo synced from %2$s</item>
+        <item quantity="other">%1$d memos synced from %2$s</item>
+    </plurals>
+    <string name="mote_notification_transcript_title">Memo transcribed</string>
+    <string name="mote_notification_storage_title">%1$s storage almost full</string>
+    <string name="mote_notification_storage_body">%1$s of its storage is used. Keep it near your phone so memos can sync.</string>
 </resources>
