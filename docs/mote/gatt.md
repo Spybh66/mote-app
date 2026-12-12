@@ -1,7 +1,7 @@
-# Mote Memo Sync — GATT service spec (DRAFT v0.3, 2026-12-12)
+# Mote Memo Sync — GATT service spec (DRAFT v0.4, 2026-12-12)
 
 Status: **draft**; v0.2 folds in the firmware session's review and the owner's decisions; v0.3 adds the boot
-counter (Q6). All 2026-12-12. Lives in the app
+counter (Q6); v0.4 matches the first firmware implementation (Mote `xiao/bring-up`, board 1). All 2026-12-12. Lives in the app
 fork at `docs/mote/gatt.md`.
 Firmware side: nRF52840 (XIAO bring-up, NCS v3.4.3 / Zephyr 4.4) now, the custom board later.
 App side: fork of `coredevices/mobileapp` (Kotlin Multiplatform, BLE through Kable).
@@ -49,7 +49,8 @@ app's existing recording pipeline.
 ## 2. Advertising
 
 - Name `Mote-XXXX` (last 2 bytes of the BT address), currently `Mote-XIAO`.
-- The 128-bit **service UUID is in the advertising data** (or scan response) so the app can scan with a service filter,
+- The 128-bit **service UUID is in the advertising data** and the **name in the scan response**, so the app can scan
+  with a service filter (iOS background scanning only matches on service UUIDs),
   the same way the app finds Index 01 rings today (`RealScanning.kt` filters on a service UUID).
 - Optional manufacturer data later (pending-memo count, so the phone only connects when there is something to sync).
 
@@ -99,8 +100,10 @@ the first command.
 ## 4. Control Point
 
 Phone writes a **command**; the device answers with exactly one **response indication** (indications are acked by
-the phone's stack, so responses cannot be lost). One command at a time; a second command before the response →
-`BUSY`. CREDIT is the only command sent as Write Without Response, and it gets no response.
+the phone's stack, so responses cannot be lost). Commands are queued on the device (6 deep) and run one at a time
+in order; a command written during a FETCH runs after the FETCH ends. If the queue is full the write fails with ATT
+error 0x09 (Prepare Queue Full). Two commands bypass the queue: CREDIT (Write Without Response, never answered) and
+ABORT during a FETCH (answered at once, below).
 
 Command: `u8 opcode, params…`
 Response: `u8 0x80, u8 opcode (echoed), u8 status, payload…`
@@ -116,7 +119,7 @@ While recording, GET_INFO, LIST, SET_TIME and Status reads work; FETCH and DELET
 | 0x02 | LIST | `u32 after_id` (0 = from the start) | `u8 n, u8 more, n × entry` |
 | 0x03 | FETCH | `u32 id, u32 offset, u16 credits` | `u32 file_size, u32 crc32` — then data flows (§5) |
 | 0x04 | CREDIT | `u16 credits` | **no response** (Write Without Response) |
-| 0x05 | ABORT | — | — (stops the running FETCH) |
+| 0x05 | ABORT | — | — (stops the running FETCH: `0x80 0x05 OK`; with no FETCH running: `NO_TRANSFER`) |
 | 0x06 | DELETE | `u32 id` | — |
 | 0x07 | SET_TIME | `u64 unix_ms` | — |
 
@@ -155,6 +158,10 @@ End of file: after the last byte the device sends a Control Point indication
 `0x80, 0x03, status=OK, 0xFF (= done marker), u32 bytes_sent`. A device-side error mid-file sends
 `0x80, 0x03, FS_ERROR`.
 
+A FETCH stopped by ABORT gets no further FETCH indication; the ABORT response is the only one. If the phone grants
+no credits for 30 s, or the link drops, the device ends the FETCH silently; the phone resumes with
+`FETCH(id, last good offset)`.
+
 Phone checks: offsets are contiguous (gap → `ABORT`, then `FETCH` again from the last good offset), total length,
 CRC. Then save, then `DELETE`.
 
@@ -168,7 +175,7 @@ Throughput guide: 178–240 B per packet, a few packets per connection event at 
 | 0 | u8 | proto_ver (1) |
 | 1 | u8 | flags: bit0 recording, bit1 USB/charging, bit2 battery low (< 3.1 V, recording refused), bit3 flash full |
 | 2 | u16 | battery_mv |
-| 4 | u8 | battery_pct (0–100, 0xFF unknown) |
+| 4 | u8 | battery_pct (0–100, 0xFF unknown; always 0xFF on the XIAO, which has no fuel gauge) |
 | 5 | u16 | memo_count (complete memos, not counting one being recorded) |
 | 7 | u32 | flash_free_bytes |
 | 11 | u32 | uptime_ms |
@@ -211,3 +218,13 @@ Notified when a memo finishes (so a connected phone syncs it at once), on record
 - **Q6 Dating memos recorded right after a wake** — resolved 2026-12-12: a boot counter, `boot_count`, in the header
   (offset 36, header 40 bytes) and in Status (offset 15); LIST entries are 48 bytes. Also accepted: status code
   `0x07 ABORTED_BY_RECORDING`.
+
+## Implementation status (2026-12-12)
+
+Firmware: running on XIAO board 1 (Mote repo, branch `xiao/bring-up`, not yet committed). Tested from Chrome Web
+Bluetooth on Windows at MTU 247, 2M PHY, 15 ms interval: 320 KB in 6.5 s (~49 KB/s) with the CRC checked;
+`NOT_FOUND`, `UNKNOWN_OP` and `ABORTED_BY_RECORDING` behave as specified. A working JS reference client (CRC table,
+credits every 16 packets, dating by boot and uptime) is in the Mote repo,
+`firmware/xiao_bringup/dashboard/index.html`, section "BLE memo sync client".
+
+Not yet tested: an iPhone (MTU 185), FETCH resume, ABORT. Not yet implemented: the sync window and auto-sleep (§2.1).
