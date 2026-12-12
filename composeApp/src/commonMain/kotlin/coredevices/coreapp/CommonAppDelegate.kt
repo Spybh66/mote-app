@@ -79,7 +79,6 @@ class CommonAppDelegate(
     private val libPebble: LibPebble,
     private val platformHealthSync: PlatformHealthSync,
     private val syncManager: SyncManager,
-    private val moteTranscription: MoteTranscription,
 ) : CoreBackgroundSync {
     private val logger = Logger.withTag("CommonAppDelegate")
     private val syncInProgress = MutableStateFlow(false)
@@ -172,7 +171,8 @@ class CommonAppDelegate(
 
     fun init() {
         usersDao.init()
-        moteTranscription.start()
+        // Not a constructor parameter: singleOf() takes at most 22 and this class is at the limit.
+        org.koin.mp.KoinPlatform.getKoin().get<MoteTranscription>().start()
         GlobalScope.launch(Dispatchers.Default) {
             usersDao.initUserDevToken(pebbleAccountProvider.get().devToken.value)
         }
