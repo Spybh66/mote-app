@@ -14,7 +14,6 @@ import coredevices.coreapp.push.PushMessaging
 import coredevices.coreapp.ui.screens.SHOWN_ONBOARDING
 import coredevices.coreapp.util.AppUpdate
 import coredevices.firestore.UsersDao
-import coredevices.libmote.sync.MoteAutoSync
 import coredevices.pebble.PebbleAppDelegate
 import coredevices.pebble.account.FirestoreKnownWatchesSync
 import coredevices.pebble.account.FirestoreLocker
@@ -79,7 +78,6 @@ class CommonAppDelegate(
     private val libPebble: LibPebble,
     private val platformHealthSync: PlatformHealthSync,
     private val syncManager: SyncManager,
-    private val moteAutoSync: MoteAutoSync,
 ) : CoreBackgroundSync {
     private val logger = Logger.withTag("CommonAppDelegate")
     private val syncInProgress = MutableStateFlow(false)
@@ -203,7 +201,6 @@ class CommonAppDelegate(
         GlobalScope.launch(Dispatchers.Default) {
             syncManager.resume()
         }
-        moteAutoSync.start()
         if (settings.getBoolean(SHOWN_ONBOARDING, false)) {
             doneInitialOnboarding.onDoneInitialOnboarding()
         }
