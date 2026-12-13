@@ -1,7 +1,7 @@
-# Mote Memo Sync — GATT service spec (DRAFT v0.6, 2026-12-12)
+# Mote Memo Sync — GATT service spec (DRAFT v0.7, 2026-12-13)
 
 Status: **draft**; v0.2 folds in the firmware session's review and the owner's decisions; v0.3 adds the boot
-counter (Q6); v0.4 matches the first firmware implementation (Mote `xiao/bring-up`, board 1); v0.5 adds the implemented sync window; v0.6 shortens a motion wake with no memos waiting to about 7 s (firmware 51ac154). All 2026-12-12. Lives in the app
+counter (Q6); v0.4 matches the first firmware implementation (Mote `xiao/bring-up`, board 1); v0.5 adds the implemented sync window; v0.6 shortens a motion wake with no memos waiting to about 7 s (firmware 51ac154). All 2026-12-12. v0.7 (2026-12-13): two centrals at once and who owns sync (§3.2). Lives in the app
 fork at `docs/mote/gatt.md`.
 Firmware side: nRF52840 (XIAO bring-up, NCS v3.4.3 / Zephyr 4.4) now, the custom board later.
 App side: fork of `coredevices/mobileapp` (Kotlin Multiplatform, BLE through Kable).
@@ -116,6 +116,23 @@ the first command.
   may refuse a parameter request, so the firmware must work with whatever interval it gets.
 - Security (decided, Q3): during bring-up the characteristics are open. From the first release they require an
   encrypted link: bonding with LE Secure Connections, Just Works (no display, no keyboard).
+
+### 3.2 Two centrals at once
+
+The device accepts two connections at once (the phone plus a PC debug console) and keeps advertising while a slot
+is free.
+
+- **Sync belongs to the first central that writes the Control Point**, until that central disconnects. Status
+  notifications go to every subscribed central.
+- A Control Point write from a central that does not own sync fails with **ATT error 0xFE** (procedure already in
+  progress), and no indication is sent. In practice this only happens while the PC dashboard's sync panel is syncing.
+  The phone treats it as "busy, retry later": the app ends the pass as failed, disconnects, and auto-sync tries
+  again on its next pass.
+- The device also exposes the Nordic UART Service (`6E400001-B5A3-F393-E0A9-E50E24DCCA9E`) for a debug shell. The
+  app ignores it.
+
+Tested on board 1 (firmware `xiao/bring-up`): an iPhone running build 2 connected as the second central and synced
+a memo while the PC console stayed connected.
 
 ## 4. Control Point
 
